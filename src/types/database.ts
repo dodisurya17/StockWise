@@ -1163,7 +1163,40 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
-      [_ in never]: never;
+      rpc_create_and_post_inventory_transaction: {
+        Args: {
+          p_idempotency_key: string;
+          p_items: Json;
+          p_location_id?: string;
+          p_notes?: string;
+          p_reason_code?: string;
+          p_reference_number?: string;
+          p_supplier_id?: string;
+          p_transaction_type: string;
+        };
+        Returns: Json;
+      };
+      rpc_post_stock_count: {
+        Args: { p_idempotency_key: string; p_notes?: string; p_stock_count_id: string };
+        Returns: Json;
+      };
+      rpc_reconcile_inventory_balance: {
+        Args: { p_location_id?: string; p_product_id?: string };
+        Returns: Json;
+      };
+      rpc_reverse_inventory_transaction: {
+        Args: {
+          p_idempotency_key: string;
+          p_notes?: string;
+          p_original_transaction_id: string;
+          p_reason_code: string;
+        };
+        Returns: Json;
+      };
+      rpc_set_feature_enabled: {
+        Args: { p_config?: Json; p_enabled: boolean; p_feature_key: string };
+        Returns: Json;
+      };
     };
     Enums: {
       [_ in never]: never;
