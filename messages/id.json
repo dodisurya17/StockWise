@@ -1,0 +1,140 @@
+{
+  "app": {
+    "name": "StockWise",
+    "tagline": "Manajemen Inventaris UMKM Self-Hosted",
+    "skipToContent": "Langsung ke konten utama"
+  },
+  "locale": {
+    "label": "Bahasa",
+    "id": "Bahasa Indonesia",
+    "en": "English",
+    "shortId": "ID",
+    "shortEn": "EN",
+    "switchAriaLabel": "Ganti bahasa aplikasi"
+  },
+  "nav": {
+    "groups": {
+      "overview": "Ringkasan",
+      "catalog": "Master Data",
+      "transactions": "Transaksi Stok",
+      "operations": "Operasional & Laporan",
+      "system": "Sistem"
+    },
+    "dashboard": "Dasbor",
+    "products": "Produk",
+    "categories": "Kategori",
+    "suppliers": "Pemasok",
+    "stockIn": "Stok Masuk",
+    "stockOut": "Stok Keluar",
+    "adjustments": "Penyesuaian Stok",
+    "stockOpname": "Stok Opname",
+    "stockHistory": "Riwayat Stok",
+    "reports": "Laporan",
+    "settings": "Pengaturan",
+    "login": "Masuk",
+    "setup": "Penyiapan Awal",
+    "mobile": {
+      "dashboard": "Dasbor",
+      "products": "Produk",
+      "transactions": "Transaksi",
+      "more": "Lainnya",
+      "openMenu": "Buka menu navigasi",
+      "closeMenu": "Tutup menu navigasi",
+      "transactionsTitle": "Aksi Transaksi Stok",
+      "transactionsDescription": "Pilih transaksi inventaris yang ingin dibuka.",
+      "moreTitle": "Navigasi Lainnya",
+      "moreDescription": "Akses master data, laporan, dan pengaturan sistem."
+    },
+    "sidebar": {
+      "collapse": "Ciutkan sidebar",
+      "expand": "Perluas sidebar",
+      "navigationAriaLabel": "Navigasi utama"
+    }
+  },
+  "status": {
+    "inStock": "Stok Tersedia",
+    "lowStock": "Stok Menipis",
+    "outOfStock": "Stok Habis",
+    "ready": "Siap",
+    "pending": "Menunggu Milestone",
+    "warning": "Peringatan",
+    "error": "Kesalahan",
+    "info": "Informasi"
+  },
+  "states": {
+    "loading": "Memuat data...",
+    "emptyTitle": "Belum ada data",
+    "emptyDescription": "Data akan muncul di sini setelah tersedia.",
+    "errorTitle": "Terjadi kesalahan",
+    "errorDescription": "Permintaan tidak dapat diproses saat ini. Silakan coba lagi.",
+    "retry": "Coba Lagi",
+    "notFoundTitle": "Halaman tidak ditemukan",
+    "notFoundDescription": "Halaman yang Anda cari tidak tersedia atau telah dipindahkan.",
+    "backToDashboard": "Kembali ke Dasbor"
+  },
+  "foundation": {
+    "badge": "Fondasi M0",
+    "ownerMode": "Mode Pemilik (V1)",
+    "defaultLocation": "Gudang Utama",
+    "defaultTimezone": "Asia/Jakarta (WIB)",
+    "architectureNoticeTitle": "Fondasi Aplikasi Siap",
+    "architectureNoticeDescription": "Routing dwibahasa, layout responsif, design token, dan klien Supabase SSR telah terpasang. Modul data dan transaksi bisnis akan diaktifkan pada Milestone 1–4 sesuai spesifikasi.",
+    "pendingModuleTitle": "Modul Belum Diaktifkan",
+    "pendingModuleDescription": "Halaman ini telah dipetakan pada arsitektur routing V1 dan akan diimplementasikan setelah skema database serta mesin transaksi selesai dibangun."
+  },
+  "pages": {
+    "dashboard": {
+      "title": "Dasbor",
+      "description": "Ringkasan kesehatan inventaris, status stok, dan aktivitas terbaru."
+    },
+    "products": {
+      "title": "Produk",
+      "description": "Kelola daftar produk, SKU, barcode, satuan dasar, dan batas stok minimum."
+    },
+    "categories": {
+      "title": "Kategori",
+      "description": "Kelompokkan produk agar pencarian dan pelaporan lebih rapi."
+    },
+    "suppliers": {
+      "title": "Pemasok",
+      "description": "Simpan data kontak pemasok untuk transaksi stok masuk."
+    },
+    "stockIn": {
+      "title": "Stok Masuk",
+      "description": "Catat penerimaan barang masuk ke inventaris beserta harga pokok satuan."
+    },
+    "stockOut": {
+      "title": "Stok Keluar",
+      "description": "Catat pengeluaran stok dengan validasi ketersediaan dan alokasi FEFO."
+    },
+    "adjustments": {
+      "title": "Penyesuaian Stok",
+      "description": "Lakukan koreksi stok tercatat dengan alasan wajib dan catatan audit."
+    },
+    "stockOpname": {
+      "title": "Stok Opname",
+      "description": "Bandingkan stok fisik terhadap saldo sistem dan posting selisih secara atomik."
+    },
+    "stockHistory": {
+      "title": "Riwayat Stok",
+      "description": "Telusuri buku besar mutasi stok yang bersifat append-only dan dapat diaudit."
+    },
+    "reports": {
+      "title": "Laporan",
+      "description": "Tinjau stok saat ini, stok menipis, kedaluwarsa, dan estimasi valuasi inventaris."
+    },
+    "settings": {
+      "title": "Pengaturan",
+      "description": "Kelola profil usaha, preferensi bahasa/zona waktu, modul fitur, dan cadangan data."
+    },
+    "login": {
+      "title": "Masuk Pemilik",
+      "description": "Autentikasi akun Owner menggunakan Supabase Auth akan diaktifkan pada Milestone 1 dan 3.",
+      "securityNote": "Pendaftaran publik dinonaktifkan. Akun Owner dibuat melalui skrip bootstrap lokal."
+    },
+    "setup": {
+      "title": "Penyiapan Awal Usaha",
+      "description": "Wizard penyiapan 5 langkah akan diaktifkan setelah skema database Milestone 1 tersedia."
+    }
+  }
+}

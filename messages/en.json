@@ -1,0 +1,140 @@
+{
+  "app": {
+    "name": "StockWise",
+    "tagline": "Self-Hosted SMB Inventory Management",
+    "skipToContent": "Skip to main content"
+  },
+  "locale": {
+    "label": "Language",
+    "id": "Bahasa Indonesia",
+    "en": "English",
+    "shortId": "ID",
+    "shortEn": "EN",
+    "switchAriaLabel": "Switch application language"
+  },
+  "nav": {
+    "groups": {
+      "overview": "Overview",
+      "catalog": "Master Data",
+      "transactions": "Stock Transactions",
+      "operations": "Operations & Reports",
+      "system": "System"
+    },
+    "dashboard": "Dashboard",
+    "products": "Products",
+    "categories": "Categories",
+    "suppliers": "Suppliers",
+    "stockIn": "Stock In",
+    "stockOut": "Stock Out",
+    "adjustments": "Adjustments",
+    "stockOpname": "Stock Opname",
+    "stockHistory": "Stock History",
+    "reports": "Reports",
+    "settings": "Settings",
+    "login": "Sign In",
+    "setup": "Initial Setup",
+    "mobile": {
+      "dashboard": "Dashboard",
+      "products": "Products",
+      "transactions": "Transactions",
+      "more": "More",
+      "openMenu": "Open navigation menu",
+      "closeMenu": "Close navigation menu",
+      "transactionsTitle": "Stock Transaction Actions",
+      "transactionsDescription": "Choose an inventory transaction to open.",
+      "moreTitle": "More Navigation",
+      "moreDescription": "Access master data, reports, and system settings."
+    },
+    "sidebar": {
+      "collapse": "Collapse sidebar",
+      "expand": "Expand sidebar",
+      "navigationAriaLabel": "Primary navigation"
+    }
+  },
+  "status": {
+    "inStock": "In Stock",
+    "lowStock": "Low Stock",
+    "outOfStock": "Out of Stock",
+    "ready": "Ready",
+    "pending": "Pending Milestone",
+    "warning": "Warning",
+    "error": "Error",
+    "info": "Info"
+  },
+  "states": {
+    "loading": "Loading data...",
+    "emptyTitle": "No data yet",
+    "emptyDescription": "Records will appear here once available.",
+    "errorTitle": "Something went wrong",
+    "errorDescription": "Your request could not be completed right now. Please try again.",
+    "retry": "Try Again",
+    "notFoundTitle": "Page not found",
+    "notFoundDescription": "The page you are looking for does not exist or has been moved.",
+    "backToDashboard": "Back to Dashboard"
+  },
+  "foundation": {
+    "badge": "M0 Foundation",
+    "ownerMode": "Owner Mode (V1)",
+    "defaultLocation": "Gudang Utama",
+    "defaultTimezone": "Asia/Jakarta (WIB)",
+    "architectureNoticeTitle": "Application Foundation Ready",
+    "architectureNoticeDescription": "Bilingual routing, responsive shell, design tokens, and Supabase SSR clients are configured. Business data and transaction modules will be enabled in Milestones 1–4 per specification.",
+    "pendingModuleTitle": "Module Not Enabled Yet",
+    "pendingModuleDescription": "This route is mapped in the V1 routing architecture and will be implemented once the database schema and transaction engine are built."
+  },
+  "pages": {
+    "dashboard": {
+      "title": "Dashboard",
+      "description": "Overview of inventory health, stock status, and recent activity."
+    },
+    "products": {
+      "title": "Products",
+      "description": "Manage products, SKUs, barcodes, base units, and minimum stock thresholds."
+    },
+    "categories": {
+      "title": "Categories",
+      "description": "Organize products for cleaner search and reporting."
+    },
+    "suppliers": {
+      "title": "Suppliers",
+      "description": "Maintain supplier contact records for stock-in transactions."
+    },
+    "stockIn": {
+      "title": "Stock In",
+      "description": "Record incoming inventory receipts with unit cost tracking."
+    },
+    "stockOut": {
+      "title": "Stock Out",
+      "description": "Record outgoing stock with availability validation and FEFO allocation."
+    },
+    "adjustments": {
+      "title": "Stock Adjustments",
+      "description": "Post controlled stock corrections with mandatory reasons and audit notes."
+    },
+    "stockOpname": {
+      "title": "Stock Opname",
+      "description": "Reconcile physical counts against system balances and post variances atomically."
+    },
+    "stockHistory": {
+      "title": "Stock History",
+      "description": "Inspect the append-only, auditable stock movement ledger."
+    },
+    "reports": {
+      "title": "Reports",
+      "description": "Review current stock, low stock, expiry alerts, and inventory valuation estimates."
+    },
+    "settings": {
+      "title": "Settings",
+      "description": "Manage business profile, language/timezone preferences, feature flags, and backups."
+    },
+    "login": {
+      "title": "Owner Sign In",
+      "description": "Owner authentication with Supabase Auth will be activated in Milestones 1 and 3.",
+      "securityNote": "Public signup is disabled. The single Owner account is created via the local bootstrap script."
+    },
+    "setup": {
+      "title": "Initial Business Setup",
+      "description": "The 5-step onboarding wizard will be enabled once the Milestone 1 database schema is in place."
+    }
+  }
+}

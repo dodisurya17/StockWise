@@ -1,0 +1,7 @@
+.next
+node_modules
+coverage
+playwright-report
+test-results
+package-lock.json
+docs/Stockwise_Master_Technical_Spec_V1_0.md
