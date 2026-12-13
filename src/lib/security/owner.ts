@@ -1,6 +1,7 @@
 import 'server-only';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import type { AppLocale } from '@/lib/constants/app';
+import { isSupabasePublicEnvConfigured } from '@/lib/supabase/env';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import type { Database } from '@/types/database';
 
@@ -48,6 +49,10 @@ export interface AuthenticatedOwnerContext {
 export async function getAuthenticatedOwner(
   existingClient?: SupabaseClient<Database>,
 ): Promise<AuthenticatedOwnerContext | null> {
+  if (!existingClient && !isSupabasePublicEnvConfigured()) {
+    return null;
+  }
+
   const supabase = existingClient ?? (await createSupabaseServerClient());
 
   const {

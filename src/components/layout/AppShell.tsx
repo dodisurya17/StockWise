@@ -3,15 +3,17 @@
 import type * as React from 'react';
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
+import type { ShellContextData } from '@/lib/queries/app-context';
 import { AppHeader } from './AppHeader';
 import { AppSidebar } from './AppSidebar';
 import { MobileNavigation } from './MobileNavigation';
 
 export interface AppShellProps {
   children: React.ReactNode;
+  shell?: ShellContextData;
 }
 
-export function AppShell({ children }: AppShellProps) {
+export function AppShell({ children, shell }: AppShellProps) {
   const t = useTranslations('app');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -28,10 +30,19 @@ export function AppShell({ children }: AppShellProps) {
       <AppSidebar
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
+        businessName={shell?.businessName}
+        locationName={shell?.locationName}
+        ownerName={shell?.ownerName}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <AppHeader onOpenMobileMenu={() => setMobileMenuOpen(true)} />
+        <AppHeader
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          businessName={shell?.businessName}
+          locationName={shell?.locationName}
+          ownerName={shell?.ownerName}
+          ownerEmail={shell?.ownerEmail}
+        />
 
         <main
           id="main-content"

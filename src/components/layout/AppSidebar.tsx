@@ -21,9 +21,18 @@ const NAV_GROUP_ORDER: readonly NavGroupKey[] = [
 export interface AppSidebarProps {
   collapsed: boolean;
   onToggleCollapse: () => void;
+  businessName?: string;
+  locationName?: string;
+  ownerName?: string;
 }
 
-export function AppSidebar({ collapsed, onToggleCollapse }: AppSidebarProps) {
+export function AppSidebar({
+  collapsed,
+  onToggleCollapse,
+  businessName,
+  locationName,
+  ownerName,
+}: AppSidebarProps) {
   const t = useTranslations();
   const pathname = usePathname();
 
@@ -114,10 +123,10 @@ export function AppSidebar({ collapsed, onToggleCollapse }: AppSidebarProps) {
           ) : (
             <div className="bg-secondary/70 rounded-md px-3 py-2.5">
               <p className="text-foreground truncate text-xs font-medium">
-                {t('foundation.defaultLocation')}
+                {businessName || locationName || t('foundation.defaultLocation')}
               </p>
               <p className="text-muted-foreground mt-0.5 truncate text-[11px]">
-                {t('foundation.ownerMode')}
+                {ownerName || t('foundation.ownerMode')}
               </p>
             </div>
           )}

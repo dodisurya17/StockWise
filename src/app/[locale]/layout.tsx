@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next';
 import { hasLocale, NextIntlClientProvider } from 'next-intl';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { Toaster } from '@/components/ui/sonner';
 import { routing } from '@/lib/i18n/routing';
 import '../globals.css';
 
@@ -56,7 +57,10 @@ export default async function LocaleLayout({
   return (
     <html lang={locale} dir="ltr">
       <body className="bg-background text-foreground min-h-dvh font-sans antialiased">
-        <NextIntlClientProvider>{children}</NextIntlClientProvider>
+        <NextIntlClientProvider>
+          {children}
+          <Toaster />
+        </NextIntlClientProvider>
       </body>
     </html>
   );

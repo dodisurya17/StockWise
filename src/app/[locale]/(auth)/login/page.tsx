@@ -1,25 +1,40 @@
-import { ShieldCheck } from 'lucide-react';
-import { useTranslations } from 'next-intl';
-import { StatusBadge } from '@/components/shared/StatusBadge';
+import { getTranslations } from 'next-intl/server';
+import { LoginForm } from '@/components/auth/LoginForm';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { APP_ROUTES } from '@/lib/constants/navigation';
+import { redirect } from '@/lib/i18n/navigation';
+import { getAuthenticatedAppContext } from '@/lib/queries/app-context';
 
-export default function LoginPage() {
-  const t = useTranslations();
+export const dynamic = 'force-dynamic';
+
+export default async function LoginPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<{ error?: string }>;
+}) {
+  const { locale } = await params;
+  const query = await searchParams;
+
+  const context = await getAuthenticatedAppContext();
+  if (context) {
+    redirect({
+      href: context.settings.onboardingCompleted ? APP_ROUTES.dashboard : APP_ROUTES.setup,
+      locale,
+    });
+  }
+
+  const t = await getTranslations({ locale });
 
   return (
     <Card className="w-full max-w-md">
-      <CardHeader className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="text-lg">{t('pages.login.title')}</CardTitle>
-          <StatusBadge tone="neutral" label={t('status.pending')} />
-        </div>
+      <CardHeader className="space-y-1.5">
+        <CardTitle className="text-xl">{t('pages.login.title')}</CardTitle>
         <CardDescription>{t('pages.login.description')}</CardDescription>
       </CardHeader>
       <CardContent>
-        <div className="bg-secondary/70 border-border flex items-start gap-3 rounded-md border p-3.5 text-sm">
-          <ShieldCheck className="text-primary mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <p className="text-muted-foreground leading-relaxed">{t('pages.login.securityNote')}</p>
-        </div>
+        <LoginForm callbackError={query.error} />
       </CardContent>
     </Card>
   );

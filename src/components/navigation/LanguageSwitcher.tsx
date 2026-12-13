@@ -10,10 +10,15 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { updatePreferredLanguageAction } from '@/lib/actions/auth';
 import { type AppLocale, SUPPORTED_LOCALES } from '@/lib/constants/app';
 import { usePathname, useRouter } from '@/lib/i18n/navigation';
 
-export function LanguageSwitcher() {
+export interface LanguageSwitcherProps {
+  persistToProfile?: boolean;
+}
+
+export function LanguageSwitcher({ persistToProfile = false }: LanguageSwitcherProps) {
   const t = useTranslations('locale');
   const currentLocale = useLocale() as AppLocale;
   const router = useRouter();
@@ -25,7 +30,10 @@ export function LanguageSwitcher() {
       return;
     }
 
-    startTransition(() => {
+    startTransition(async () => {
+      if (persistToProfile) {
+        await updatePreferredLanguageAction(nextLocale);
+      }
       router.replace(pathname, { locale: nextLocale });
     });
   }

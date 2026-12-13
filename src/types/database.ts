@@ -165,6 +165,7 @@ export type Database = {
           business_type: string | null;
           created_at: string;
           currency_code: string;
+          default_unit_id: string | null;
           email: string | null;
           expiry_warning_days: number[];
           id: number;
@@ -183,6 +184,7 @@ export type Database = {
           business_type?: string | null;
           created_at?: string;
           currency_code?: string;
+          default_unit_id?: string | null;
           email?: string | null;
           expiry_warning_days?: number[];
           id?: number;
@@ -200,6 +202,7 @@ export type Database = {
           business_type?: string | null;
           created_at?: string;
           currency_code?: string;
+          default_unit_id?: string | null;
           email?: string | null;
           expiry_warning_days?: number[];
           id?: number;
@@ -211,7 +214,15 @@ export type Database = {
           timezone?: string;
           updated_at?: string;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: 'business_settings_default_unit_id_fkey';
+            columns: ['default_unit_id'];
+            isOneToOne: false;
+            referencedRelation: 'units';
+            referencedColumns: ['id'];
+          },
+        ];
       };
       categories: {
         Row: {
@@ -939,6 +950,8 @@ export type Database = {
           id: string;
           location_id: string;
           notes: string | null;
+          post_idempotency_key: string | null;
+          post_request_hash: string | null;
           posted_by: string | null;
           posted_transaction_id: string | null;
           started_at: string | null;
@@ -954,6 +967,8 @@ export type Database = {
           id?: string;
           location_id: string;
           notes?: string | null;
+          post_idempotency_key?: string | null;
+          post_request_hash?: string | null;
           posted_by?: string | null;
           posted_transaction_id?: string | null;
           started_at?: string | null;
@@ -968,6 +983,8 @@ export type Database = {
           id?: string;
           location_id?: string;
           notes?: string | null;
+          post_idempotency_key?: string | null;
+          post_request_hash?: string | null;
           posted_by?: string | null;
           posted_transaction_id?: string | null;
           started_at?: string | null;
