@@ -1,0 +1,15 @@
+# Enforce consistent LF line endings across Windows, macOS, and Linux
+* text=auto eol=lf
+
+# Explicitly treat binary assets as binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.gif binary
+*.pdf binary
+*.zip binary
+*.xlsx binary
+*.woff binary
+*.woff2 binary
