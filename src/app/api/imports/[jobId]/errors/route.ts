@@ -152,9 +152,14 @@ export async function GET(request: Request, context: { params: Promise<{ jobId: 
                 ? (row.raw_payload as Record<string, unknown>)
                 : {},
             targetProductId: row.target_product_id ? String(row.target_product_id) : null,
+            targetProductSku: row.target_product_sku ? String(row.target_product_sku) : null,
+            targetProductName: row.target_product_name ? String(row.target_product_name) : null,
             createdProductId: row.created_product_id ? String(row.created_product_id) : null,
             createdTransactionId: row.created_transaction_id
               ? String(row.created_transaction_id)
+              : null,
+            createdTransactionNumber: row.created_transaction_number
+              ? String(row.created_transaction_number)
               : null,
             processedAt: row.processed_at ? String(row.processed_at) : null,
           })),

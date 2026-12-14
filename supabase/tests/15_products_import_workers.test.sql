@@ -114,16 +114,16 @@ SELECT throws_ok(
 -- Switch back to Owner
 SELECT set_config('request.jwt.claims', '{"sub":"c1000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
 
--- Verify Opening Stock STILL fails closed in Phase 4C
+-- Verify Opening Stock validation is wired in Phase 4D and rejects incomplete row deterministically
 UPDATE _s15 SET job_os = (
   public.rpc_create_import_job('opening_stock', 'csv', 'os.csv', 200, 'reject', gen_random_uuid())->>'job_id'
 )::uuid;
 SELECT lives_ok($$SELECT public.rpc_mark_import_source_verified((SELECT job_os FROM _s15), 200, repeat('1', 64))$$, 'Verify opening_stock job');
 SELECT lives_ok($$SELECT public.rpc_stage_import_rows((SELECT job_os FROM _s15), '[{"row_number":1,"raw_payload":{"sku":"EXIST-001"}}]'::jsonb)$$, 'Stage opening_stock row');
-SELECT throws_ok(
-  $$SELECT public.rpc_finalize_import_validation((SELECT job_os FROM _s15))$$,
-  '0A000', NULL,
-  'Opening Stock validation STILL fails closed with 0A000 in Phase 4C'
+SELECT is(
+  (public.rpc_finalize_import_validation((SELECT job_os FROM _s15))->>'invalid_rows')::integer,
+  1,
+  'Opening Stock validation marks incomplete staged row as invalid (Phase 4D wired)'
 );
 SELECT lives_ok($$SELECT public.rpc_cancel_or_finalize_import_job((SELECT job_os FROM _s15), 'cleanup')$$, 'Cancel opening_stock job');
 

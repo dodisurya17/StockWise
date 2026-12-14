@@ -503,19 +503,19 @@ SELECT is(
 );
 
 -- -----------------------------------------------------------------------------
--- 8. Fail-closed validation dispatcher in Phase 4B
+-- 8. Validation dispatcher state guard (keeps job1 in staging for immutability tests below)
 -- -----------------------------------------------------------------------------
 SELECT throws_ok(
-  $$SELECT public.rpc_finalize_import_validation((SELECT job1_id FROM _t_state))$$,
-  '0A000',
+  $$SELECT public.rpc_finalize_import_validation(gen_random_uuid())$$,
+  'P0002',
   NULL,
-  'rpc_finalize_import_validation fails closed with IMPORT_WORKER_NOT_READY in Phase 4B'
+  'rpc_finalize_import_validation rejects unknown import_job_id with P0002'
 );
 
 SELECT is(
   (SELECT status FROM public.import_jobs WHERE id = (SELECT job1_id FROM _t_state)),
   'staging',
-  'Failed-closed validation leaves job in staging (never marks unvalidated data validated)'
+  'Unvalidated staged job remains in staging until explicitly validated'
 );
 
 -- -----------------------------------------------------------------------------
@@ -629,13 +629,13 @@ SELECT throws_ok(
 SELECT throws_ok(
   $$SELECT public.rpc_commit_import_chunk(
       (SELECT job1_id FROM _t_state),
-      (SELECT lease_token FROM _t_state),
+      gen_random_uuid(),
       25,
       100
     )$$,
-  '0A000',
+  '23514',
   NULL,
-  'rpc_commit_import_chunk fails closed with IMPORT_WORKER_NOT_READY in Phase 4B'
+  'rpc_commit_import_chunk rejects mismatched lease token with 23514'
 );
 
 -- Expire lease -> verify stale lease takeover issues new token & invalidates old token

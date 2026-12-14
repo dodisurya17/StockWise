@@ -8,8 +8,8 @@ import { uuidSchema } from '@/lib/validations/common';
  * POST /api/imports/[jobId]/validate
  *
  * Runs authoritative server-side validation across all staged rows for the job via
- * `rpc_finalize_import_validation`. Locks validated payloads against further mutation.
- * Opening Stock jobs remain fail-closed (`501 IMPORT_WORKER_NOT_READY`) in Phase 4C.
+ * `rpc_finalize_import_validation` (Products and Opening Stock). Locks validated payloads
+ * against further mutation.
  */
 export async function POST(_request: Request, context: { params: Promise<{ jobId: string }> }) {
   const headers = { 'Cache-Control': 'no-store' };
@@ -50,6 +50,10 @@ export async function POST(_request: Request, context: { params: Promise<{ jobId
           creatableRows: Number(record.creatable_rows ?? 0),
           duplicateSkipRows: Number(record.duplicate_skip_rows ?? 0),
           invalidRows: Number(record.invalid_rows ?? 0),
+          totalGroups: Number(record.total_groups ?? 0),
+          validGroups: Number(record.valid_groups ?? 0),
+          duplicateSkipGroups: Number(record.duplicate_skip_groups ?? 0),
+          invalidGroups: Number(record.invalid_groups ?? 0),
           errorSummary: Array.isArray(record.error_summary) ? record.error_summary : [],
           validatedAt: String(record.validated_at ?? ''),
           idempotentReplay: Boolean(record.idempotent_replay),

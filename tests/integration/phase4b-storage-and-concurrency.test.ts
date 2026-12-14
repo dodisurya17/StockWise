@@ -443,13 +443,13 @@ describe.skipIf(!configured)(
       expect(hbBad.error?.code).toBe('23514');
       expect(hbBad.error?.details).toContain('stockwise_code=IMPORT_LEASE_INVALID');
 
-      // Fail-closed commit dispatcher rejects with 0A000 IMPORT_WORKER_NOT_READY
-      const commitRes = await ownerClient.rpc('rpc_commit_import_chunk', {
+      // Stale/wrong lease token is rejected on commit with 23514 IMPORT_LEASE_INVALID
+      const badCommitRes = await ownerClient.rpc('rpc_commit_import_chunk', {
         p_import_job_id: jobId,
-        p_lease_token: leaseToken,
+        p_lease_token: randomUUID(),
       });
-      expect(commitRes.error?.code).toBe('0A000');
-      expect(commitRes.error?.details).toContain('stockwise_code=IMPORT_WORKER_NOT_READY');
+      expect(badCommitRes.error?.code).toBe('23514');
+      expect(badCommitRes.error?.details).toContain('stockwise_code=IMPORT_LEASE_INVALID');
     });
 
     it('denies live Storage HTTP upload & TUS for cancelled jobs and failed-verification jobs, and blocks processing them', async () => {
@@ -675,7 +675,7 @@ describe.skipIf(!configured)(
           'docker',
           [
             'exec',
-            'supabase_db_StockWise',
+            process.env.STOCKWISE_DB_CONTAINER ?? 'supabase_db_StockWise',
             'psql',
             '-U',
             'postgres',
@@ -740,7 +740,7 @@ describe.skipIf(!configured)(
           'docker',
           [
             'exec',
-            'supabase_db_StockWise',
+            process.env.STOCKWISE_DB_CONTAINER ?? 'supabase_db_StockWise',
             'psql',
             '-U',
             'postgres',
@@ -1113,7 +1113,7 @@ describe.skipIf(!configured)(
           'docker',
           [
             'exec',
-            'supabase_db_StockWise',
+            process.env.STOCKWISE_DB_CONTAINER ?? 'supabase_db_StockWise',
             'psql',
             '-U',
             'postgres',

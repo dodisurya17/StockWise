@@ -876,7 +876,7 @@
         "title": "Opening Stock",
         "description": "Record opening stock for existing products through the inventory engine.",
         "required": "Required columns: sku, quantity, unit, unit_cost",
-        "optional": "Optional columns: batch_number, expiry_date (required for expiry-tracked products), manufactured_date"
+        "optional": "Optional columns: batch_number, expiry_date (both required for expiry-tracked products), manufactured_date, notes"
       }
     },
     "limitsTitle": "Accepted formats and limits",
@@ -941,7 +941,8 @@
       "viewErrors": "Error Details",
       "noRowErrors": "No error or skipped rows recorded for this import job.",
       "rowNumber": "Row #{row}",
-      "loadMore": "Load More"
+      "loadMore": "Load More",
+      "postedTransactions": "Posted inventory transactions"
     },
     "rowErrors": {
       "ambiguousUnitReference": "Unit reference \"{value}\" is ambiguous because it matches one unit's code and another unit's name.",
@@ -972,14 +973,35 @@
       "duplicateBarcodeInRow": "Barcode \"{barcode}\" appears more than once in the same row.",
       "barcodeLegacyConflict": "Barcode \"{barcode}\" conflicts with an unclassified legacy barcode on another product.",
       "invalidCellValue": "Cell contains a spreadsheet formula or disallowed control characters.",
-      "productCommitFailed": "Row could not be committed while saving the product."
+      "productCommitFailed": "Row could not be committed while saving the product.",
+      "productNotFound": "SKU \"{sku}\" was not found. Opening Stock import never creates products; import the product first.",
+      "productArchived": "Product \"{sku}\" is archived and cannot receive opening stock.",
+      "openingStockAlreadyExists": "Product \"{sku}\" already has opening stock; it is never posted twice.",
+      "expiryTrackingDisabled": "Product \"{sku}\" tracks expiry, but the Expiry Alerts feature is disabled.",
+      "integerUnitRequired": "Unit \"{value}\" does not allow decimal quantities.",
+      "invalidQuantity": "Quantity \"{value}\" must be a number greater than zero (up to 4 decimals).",
+      "invalidUnitCost": "Unit cost \"{value}\" must be a non-negative number (up to 4 decimals).",
+      "notesTooLong": "Notes must be at most {max} characters.",
+      "batchNumberRequired": "Batch number is required for expiry-tracked product \"{sku}\".",
+      "batchNumberTooLong": "Batch number must be at most {max} characters.",
+      "expiryDateRequired": "Expiry date is required for expiry-tracked product \"{sku}\".",
+      "invalidExpiryDate": "Expiry date \"{value}\" must be a valid date in YYYY-MM-DD format.",
+      "invalidManufacturedDate": "Manufactured date \"{value}\" must be a valid date in YYYY-MM-DD format.",
+      "expiryBeforeManufacturedDate": "Expiry date {value} is earlier than the manufactured date.",
+      "batchExpiryMismatch": "Batch \"{batchNumber}\" of \"{sku}\" already exists with expiry date {value}.",
+      "batchNotAllowedForNonExpiry": "Product \"{sku}\" does not track expiry; leave batch_number, expiry_date and manufactured_date empty.",
+      "openingStockGroupTooLarge": "Product \"{sku}\" has {value} rows; at most {max} batch rows per product are allowed in one import.",
+      "duplicateOpeningStockProductInFile": "Product \"{sku}\" does not track expiry and already appears on row #{firstRow}; use a single row.",
+      "duplicateBatchInFile": "Batch \"{batchNumber}\" of \"{sku}\" duplicates row #{firstRow} in the same file.",
+      "conflictingBatchExpiryInFile": "Batch \"{batchNumber}\" of \"{sku}\" has a different expiry date than row #{firstRow} ({value}).",
+      "groupHasInvalidRows": "Not imported: another row of product \"{sku}\" (row #{firstRow}) has an error. All rows of a product are posted together or not at all.",
+      "openingStockCommitFailed": "Opening stock for \"{sku}\" could not be posted; no stock was changed for this product."
     },
     "workflow": {
       "duplicatePolicyLabel": "Duplicate row policy",
       "duplicatePolicyHint": "Existing products are never overwritten. Choose whether duplicate rows are rejected as errors or skipped.",
       "policyReject": "Reject duplicate rows (mark as error)",
       "policySkip": "Skip duplicate rows (keep existing data intact)",
-      "openingStockNotReadyNotice": "Opening Stock import arrives in the next milestone step (Phase 4D). You can still run local file pre-checks.",
       "maintenanceLockedNotice": "Maintenance mode is active. Import upload, validation, and commit are temporarily locked.",
       "uploadValidateButton": "Upload & Validate on Server",
       "uploadingStage": "Uploading file to protected storage ({percent}%)...",
@@ -1024,7 +1046,27 @@
         "too_many_rows": "Data row count exceeds the 10,000-row hard limit.",
         "malformed_csv": "CSV structure is malformed or has unbalanced quotes.",
         "malformed_xlsx": "Unable to read the XLSX worksheet."
-      }
+      },
+      "duplicatePolicyHintOpeningStock": "Opening stock is never posted twice for a product. Choose whether products that already have opening stock are rejected as errors or skipped.",
+      "policyRejectOpeningStock": "Reject products that already have opening stock (mark as error)",
+      "policySkipOpeningStock": "Skip products that already have opening stock (keep existing stock intact)",
+      "openingStockAtomicNotice": "Rows are grouped by product. Each product is posted as one opening stock transaction containing all its batches: if any row of a product has an error, none of that product is posted.",
+      "previewDescriptionOpeningStock": "Review rows ready to post, duplicates, and errors before posting opening stock through the inventory engine.",
+      "metricPostable": "Ready to Post",
+      "metricProducts": "Products to Post",
+      "badgePost": "Ready to Post",
+      "badgePosted": "Posted",
+      "batchLabel": "Batch {batch}",
+      "transactionLabel": "Transaction {number}",
+      "commitButtonOpeningStock": "Post Opening Stock ({count} rows, {groups} products)",
+      "committingOpeningStock": "Posting opening stock ({processed}/{total})...",
+      "summaryTitleOpeningStock": "Opening Stock Import Summary",
+      "summaryCompletedOpeningStock": "Opening stock import completed. {succeeded} rows posted in {transactions} transactions, {skipped} skipped.",
+      "summaryCompletedWithErrorsOpeningStock": "Import finished with notes: {succeeded} rows posted in {transactions} transactions, {skipped} skipped, {failed} error/failed rows.",
+      "summaryFailedOpeningStock": "No opening stock was posted ({failed} error/failed rows).",
+      "summaryCancelledOpeningStock": "Import job was cancelled; opening stock already posted for earlier products was kept.",
+      "postedTransactionsTitle": "Posted opening stock transactions",
+      "postedTransactionItem": "{number} · {sku} ({rows} rows)"
     }
   }
 }

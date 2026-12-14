@@ -117,7 +117,7 @@ test.describe.serial('Milestone 4 Phase 4C - Products Import End-to-End', () => 
         'docker',
         [
           'exec',
-          'supabase_db_StockWise',
+          process.env.STOCKWISE_DB_CONTAINER ?? 'supabase_db_StockWise',
           'psql',
           '-U',
           'postgres',

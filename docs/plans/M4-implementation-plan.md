@@ -875,3 +875,42 @@ Measured on local **PostgreSQL 17.12** (`supabase_db_StockWise` Docker container
    - Unit tests (`tests/unit/m4-phase4c-products-import.test.tsx`)
    - Live local integration tests (`tests/integration/phase4c-products-import.test.ts`)
    - Desktop + 360px mobile E2E tests (`tests/e2e/m4-phase4c-products-import.spec.ts`)
+
+---
+
+## 13. Module 3 (Import & Export) - Phase 4D Opening Stock Import Record
+
+> Added at the Phase 4D checkpoint (uncommitted on top of `75f8e57`). Next free migration after `20261214000120` is `20261214000130_...`; next free pgTAP suite number is `17`.
+
+### 13.1 Delivered Capabilities & Invariants
+
+1. **Forward-Only Migration (`supabase/migrations/20261214000120_opening_stock_import_workers.sql`):**
+   - Wires `import_type = 'opening_stock'` into `public.rpc_finalize_import_validation` and `public.rpc_commit_import_chunk`. Products Import (4C) behavior is unchanged; both dispatchers keep their exact signatures, `SECURITY DEFINER`, `search_path = ''`, and `authenticated`-only grants.
+   - Level-2 lock now takes `FOR SHARE` on both `expiry_tracking` and `import_export` flags in ascending key order (`private.assert_import_feature_flags_locked`). This is cycle-free against `rpc_set_feature_enabled`, which locks one flag `FOR UPDATE` and reads `import_jobs` without locking.
+   - **Validation** (`private.validate_opening_stock_import_job`) resolves existing active products by trimmed case-insensitive SKU and never creates products. It checks strict unit code/name resolution and the product unit conversion, `allows_decimal`, quantity `> 0` (also after conversion), unit cost `>= 0` (`NUMERIC(18,4)`), and strict ISO dates. Expiry-tracked products require `batch_number` (max 100) and `expiry_date`, need `expiry_tracking` enabled, and must not conflict with an existing batch's expiry. Non-expiry products reject any batch/date metadata.
+   - **Group rules:** max **100** rows per product group; duplicate `(product, batch_number)` or conflicting expiry within the file; a non-expiry SKU may appear only once. If any row of a product is invalid, **every** row of that product is invalid (`GROUP_HAS_INVALID_ROWS`). An existing active (non-reversed) opening stock is rejected, or skipped under `duplicate_policy = 'skip'`.
+   - **Commit** (`private.commit_opening_stock_import_chunk`) selects whole product groups (never split, even when `p_max_rows` is smaller than a group). Each group goes through exactly one call to `public.rpc_create_and_post_inventory_transaction('opening_stock', …)` inside a per-group savepoint. The idempotency key is `private.opening_stock_group_idempotency_key(job, product)`, and items are ordered by `row_number` from immutable validated payloads. The same `created_transaction_id` is linked to every source row of the group. Engine failures map to structured errors via `stockwise_code` (never message parsing). `55P03`, `57014` and `40P01` re-raise so the Owner can retry. The worker never writes `inventory_balances`, `stock_movements`, or `stock_batches` directly.
+   - `public.rpc_get_import_job_errors` additionally returns `target_product_sku`, `target_product_name`, and `created_transaction_number`, keeping its read-only maintenance/disabled-feature exception.
+2. **App:** `src/lib/import-export/opening-stock-parser.ts` (CSV/XLSX, exact strings, Excel dates as UTC `YYYY-MM-DD`). `/validate` and `/commit` return group counters and per-group transactions. `ImportExportWorkspace.tsx` runs the full Opening Stock workflow: an atomic-group notice, opening-stock duplicate policy, a products-to-post metric, batch and transaction labels in the preview, and a summary listing the posted transaction numbers. 22 new localized row-error keys, with ID/EN parity.
+3. **Tests (actual results at this checkpoint):**
+   - pgTAP Suite 16 (`supabase/tests/16_opening_stock_import_workers.test.sql`, **105 assertions**). It includes a mid-group engine failure: batch 2 of 3 conflicts after validation. AFTER INSERT probe triggers prove that the group header, the batch-1 `stock_batches` row and the batch-1 movement were **actually written** inside the group transaction. Persisted-state queries then prove all of them rolled back, along with the balance.
+   - Suites 14/15 and `tests/integration/phase4b-storage-and-concurrency.test.ts` were updated where they asserted the former fail-closed `0A000` behavior.
+   - Unit tests: `tests/unit/m4-phase4d-opening-stock-import.test.tsx` (11 tests). Every message key emitted by migration `000120` and every `STOCKWISE_CODE_TO_MESSAGE_KEY` entry resolves in ID and EN.
+   - Live integration: `tests/integration/phase4d-opening-stock-import.test.ts` (12 tests) with a real Owner session, PostgREST, Storage and the M2 engine. Ledger evidence is read through psql in the container named by `STOCKWISE_DB_CONTAINER`, guarded by an Owner-id identity check against the REST stack. It covers:
+     - one transaction per product group, with a shared `created_transaction_id`
+     - valuation equal to a twin posted directly through the engine
+     - mid-group rollback with an independent group still succeeding
+     - retry and replay without duplicates (including fault-injected lost row state)
+     - concurrent commits; expiry, batch, quantity and cost rules
+     - `expiry_tracking` disabled at validation and at commit time
+     - duplicate opening stock (reject, skip, and a post-validation race); stale and superseded leases
+     - maintenance and `import_export` gates; XLSX; reconciliation; Products Import regression
+     - **measured** lock behavior against `rpc_set_feature_enabled`: both wait orders observed in `pg_stat_activity`, `lock_timeout` 55P03 with zero writes, and a 15-round stress with zero `40P01` and an unchanged `pg_stat_database.deadlocks`
+   - `vitest.config.ts` now defines `unit` and `integration` projects. Integration files run with `fileParallelism: false` because they share global singletons (maintenance state, feature flags, and the "no active import job" precondition for disabling `import_export`). Running them in parallel produced cross-file interference.
+   - Playwright: `tests/e2e/m4-phase4d-opening-stock-import.spec.ts` covers desktop and 360px mobile, with nothing mocked on the commit path. A lost-response retry lets the real first `/commit` chunk (25 groups) commit and replaces only its response with a 500. The Retry completes 26 groups with exactly 26 transactions. The spec also covers CSV, XLSX, multi-batch, multi-product, row errors, cancel, group isolation, `expiry_tracking` and `import_export` disabled, maintenance, and history transaction numbers. To disable `expiry_tracking`, the spec drains positive expiry-tracked batches left by earlier specs through the real engine (`stock_out`).
+   - `ImportHistoryPanel.tsx`: for Opening Stock jobs it also loads `processed` rows and lists the posted transaction numbers (`importExport.history.postedTransactions`).
+   - Verification ran on a **disposable** Supabase stack (separate `project_id` and ports), never on the developer's local database. A populated upgrade test 4A→4B→4C→4D showed fingerprints of 14 tables identical across each migration.
+4. **Lost-response recovery (resolved before 4D approval):** New in this change: `GET /api/imports/[jobId]/status` is an Owner-only, **read-only** Route Handler. It reuses `rpc_get_import_job_errors` with the `processed` filter and keyset paging of at most 500 rows per page. It returns the authoritative job state, `terminal`, and every posted transaction, using the same `count(DISTINCT created_transaction_id)` rule as the worker. It takes no lease, changes no job state, and needs no migration.
+   - `ImportExportWorkspace.tsx` consults it on any Retry after a `/commit` whose outcome is unknown, on `IMPORT_LEASE_INVALID`/`IMPORT_INVALID_STATE` from `/commit` or `/start`, and when an interrupted job finishes.
+   - A terminal job renders its real summary and posted transaction numbers and is never committed again. A non-terminal job resumes with the same lease.
+   - Covered for Opening Stock and Products by the unit tests (`tests/unit/m4-phase4d-lost-response-recovery.test.tsx`, 11 tests), the live route test in the 4D integration suite, and E2E (final-chunk and non-final-chunk lost responses on desktop and 360px mobile, with no extra `/commit` and an unchanged ledger).

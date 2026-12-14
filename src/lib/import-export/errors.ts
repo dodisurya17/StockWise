@@ -51,9 +51,22 @@ export interface ImportErrorHistoryRow {
   errors: StructuredImportError[];
   rawPayload: Record<string, unknown>;
   targetProductId: string | null;
+  targetProductSku?: string | null;
+  targetProductName?: string | null;
   createdProductId: string | null;
   createdTransactionId: string | null;
+  createdTransactionNumber?: string | null;
   processedAt: string | null;
+}
+
+export interface ImportChunkTransactionItem {
+  productId: string;
+  productSku: string | null;
+  productName: string | null;
+  transactionId: string;
+  transactionNumber: string | null;
+  rowCount: number;
+  idempotentReplay: boolean;
 }
 
 export interface ImportErrorHistoryResponse {
@@ -135,4 +148,23 @@ export const STOCKWISE_CODE_TO_MESSAGE_KEY: Record<string, string> = {
   BARCODE_LEGACY_CONFLICT: 'importExport.rowErrors.barcodeLegacyConflict',
   INVALID_CELL_VALUE: 'importExport.rowErrors.invalidCellValue',
   PRODUCT_COMMIT_FAILED: 'importExport.rowErrors.productCommitFailed',
+  PRODUCT_NOT_FOUND: 'importExport.rowErrors.productNotFound',
+  INVALID_QUANTITY: 'importExport.rowErrors.invalidQuantity',
+  INVALID_UNIT_COST: 'importExport.rowErrors.invalidUnitCost',
+  NOTES_TOO_LONG: 'importExport.rowErrors.notesTooLong',
+  BATCH_NUMBER_REQUIRED: 'importExport.rowErrors.batchNumberRequired',
+  BATCH_NUMBER_TOO_LONG: 'importExport.rowErrors.batchNumberTooLong',
+  EXPIRY_DATE_REQUIRED: 'importExport.rowErrors.expiryDateRequired',
+  INVALID_EXPIRY_DATE: 'importExport.rowErrors.invalidExpiryDate',
+  INVALID_MANUFACTURED_DATE: 'importExport.rowErrors.invalidManufacturedDate',
+  EXPIRY_BEFORE_MANUFACTURED_DATE: 'importExport.rowErrors.expiryBeforeManufacturedDate',
+  BATCH_EXPIRY_MISMATCH: 'importExport.rowErrors.batchExpiryMismatch',
+  BATCH_NOT_ALLOWED_FOR_NON_EXPIRY: 'importExport.rowErrors.batchNotAllowedForNonExpiry',
+  OPENING_STOCK_GROUP_TOO_LARGE: 'importExport.rowErrors.openingStockGroupTooLarge',
+  DUPLICATE_OPENING_STOCK_PRODUCT_IN_FILE:
+    'importExport.rowErrors.duplicateOpeningStockProductInFile',
+  DUPLICATE_BATCH_IN_FILE: 'importExport.rowErrors.duplicateBatchInFile',
+  CONFLICTING_BATCH_EXPIRY_IN_FILE: 'importExport.rowErrors.conflictingBatchExpiryInFile',
+  GROUP_HAS_INVALID_ROWS: 'importExport.rowErrors.groupHasInvalidRows',
+  OPENING_STOCK_COMMIT_FAILED: 'importExport.rowErrors.openingStockCommitFailed',
 };

@@ -19,9 +19,9 @@ const commitBodySchema = z.object({
  * POST /api/imports/[jobId]/commit
  *
  * Commits the next bounded chunk of validated rows under an active processing lease via
- * `rpc_commit_import_chunk`. Products Import creates products & barcodes atomically per row
- * without ever modifying existing products or stock balances.
- * Opening Stock jobs remain fail-closed (`501 IMPORT_WORKER_NOT_READY`) in Phase 4C.
+ * `rpc_commit_import_chunk`. Products Import creates products & barcodes atomically per row;
+ * Opening Stock Import posts one atomic `opening_stock` inventory transaction per product group
+ * through `rpc_create_and_post_inventory_transaction`.
  */
 export async function POST(request: Request, context: { params: Promise<{ jobId: string }> }) {
   const headers = { 'Cache-Control': 'no-store' };
@@ -77,6 +77,10 @@ export async function POST(request: Request, context: { params: Promise<{ jobId:
     }
 
     const record = data as Record<string, unknown>;
+    const rawTxs = Array.isArray(record.chunk_transactions)
+      ? (record.chunk_transactions as Record<string, unknown>[])
+      : [];
+
     return NextResponse.json(
       {
         ok: true,
@@ -87,7 +91,22 @@ export async function POST(request: Request, context: { params: Promise<{ jobId:
           chunkSucceeded: Number(record.chunk_succeeded ?? 0),
           chunkSkipped: Number(record.chunk_skipped ?? 0),
           chunkFailed: Number(record.chunk_failed ?? 0),
+          chunkGroupsProcessed: Number(record.chunk_groups_processed ?? 0),
+          chunkGroupsSucceeded: Number(record.chunk_groups_succeeded ?? 0),
+          chunkGroupsSkipped: Number(record.chunk_groups_skipped ?? 0),
+          chunkGroupsFailed: Number(record.chunk_groups_failed ?? 0),
+          chunkTransactions: rawTxs.map((tx) => ({
+            productId: String(tx.product_id ?? ''),
+            productSku: tx.product_sku ? String(tx.product_sku) : null,
+            productName: tx.product_name ? String(tx.product_name) : null,
+            transactionId: String(tx.transaction_id ?? ''),
+            transactionNumber: tx.transaction_number ? String(tx.transaction_number) : null,
+            rowCount: Number(tx.row_count ?? 0),
+            idempotentReplay: Boolean(tx.idempotent_replay),
+          })),
+          transactionsCreated: Number(record.transactions_created ?? 0),
           remainingValidRows: Number(record.remaining_valid_rows ?? 0),
+          remainingValidGroups: Number(record.remaining_valid_groups ?? 0),
           totalRows: Number(record.total_rows ?? 0),
           validRows: Number(record.valid_rows ?? 0),
           invalidRows: Number(record.invalid_rows ?? 0),

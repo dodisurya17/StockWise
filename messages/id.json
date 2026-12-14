@@ -876,7 +876,7 @@
         "title": "Stok Awal",
         "description": "Catat stok awal produk yang sudah ada melalui mesin inventaris.",
         "required": "Kolom wajib: sku, quantity, unit, unit_cost",
-        "optional": "Kolom opsional: batch_number, expiry_date (wajib untuk produk berkedaluwarsa), manufactured_date"
+        "optional": "Kolom opsional: batch_number, expiry_date (keduanya wajib untuk produk berkedaluwarsa), manufactured_date, notes"
       }
     },
     "limitsTitle": "Batas dan format yang diterima",
@@ -941,7 +941,8 @@
       "viewErrors": "Rincian Error",
       "noRowErrors": "Tidak ada baris error atau dilewati pada pekerjaan impor ini.",
       "rowNumber": "Baris #{row}",
-      "loadMore": "Muat Lebih Banyak"
+      "loadMore": "Muat Lebih Banyak",
+      "postedTransactions": "Transaksi persediaan yang diposting"
     },
     "rowErrors": {
       "ambiguousUnitReference": "Referensi satuan \"{value}\" ambigu karena cocok dengan kode satu satuan dan nama satuan lain.",
@@ -972,14 +973,35 @@
       "duplicateBarcodeInRow": "Barcode \"{barcode}\" tercantum lebih dari sekali pada baris yang sama.",
       "barcodeLegacyConflict": "Barcode \"{barcode}\" bentrok dengan barcode lama (belum diklasifikasi) milik produk lain.",
       "invalidCellValue": "Isi sel memuat formula spreadsheet atau karakter tidak valid.",
-      "productCommitFailed": "Baris gagal diproses saat penyimpanan produk."
+      "productCommitFailed": "Baris gagal diproses saat penyimpanan produk.",
+      "productNotFound": "SKU \"{sku}\" tidak ditemukan. Impor Stok Awal tidak pernah membuat produk; impor produknya terlebih dahulu.",
+      "productArchived": "Produk \"{sku}\" sudah diarsipkan dan tidak dapat menerima stok awal.",
+      "openingStockAlreadyExists": "Produk \"{sku}\" sudah memiliki stok awal; stok awal tidak pernah dicatat dua kali.",
+      "expiryTrackingDisabled": "Produk \"{sku}\" melacak kedaluwarsa, tetapi fitur Peringatan Kedaluwarsa sedang nonaktif.",
+      "integerUnitRequired": "Satuan \"{value}\" tidak mengizinkan jumlah desimal.",
+      "invalidQuantity": "Jumlah \"{value}\" harus berupa angka lebih dari nol (maksimal 4 desimal).",
+      "invalidUnitCost": "Harga satuan \"{value}\" harus berupa angka tidak negatif (maksimal 4 desimal).",
+      "notesTooLong": "Catatan maksimal {max} karakter.",
+      "batchNumberRequired": "Nomor batch wajib diisi untuk produk berkedaluwarsa \"{sku}\".",
+      "batchNumberTooLong": "Nomor batch maksimal {max} karakter.",
+      "expiryDateRequired": "Tanggal kedaluwarsa wajib diisi untuk produk berkedaluwarsa \"{sku}\".",
+      "invalidExpiryDate": "Tanggal kedaluwarsa \"{value}\" harus berupa tanggal valid dengan format YYYY-MM-DD.",
+      "invalidManufacturedDate": "Tanggal produksi \"{value}\" harus berupa tanggal valid dengan format YYYY-MM-DD.",
+      "expiryBeforeManufacturedDate": "Tanggal kedaluwarsa {value} lebih awal dari tanggal produksi.",
+      "batchExpiryMismatch": "Batch \"{batchNumber}\" untuk \"{sku}\" sudah ada dengan tanggal kedaluwarsa {value}.",
+      "batchNotAllowedForNonExpiry": "Produk \"{sku}\" tidak melacak kedaluwarsa; kosongkan batch_number, expiry_date, dan manufactured_date.",
+      "openingStockGroupTooLarge": "Produk \"{sku}\" memiliki {value} baris; maksimal {max} baris batch per produk dalam satu impor.",
+      "duplicateOpeningStockProductInFile": "Produk \"{sku}\" tidak melacak kedaluwarsa dan sudah muncul di baris #{firstRow}; gunakan satu baris saja.",
+      "duplicateBatchInFile": "Batch \"{batchNumber}\" untuk \"{sku}\" duplikat dengan baris #{firstRow} dalam file yang sama.",
+      "conflictingBatchExpiryInFile": "Batch \"{batchNumber}\" untuk \"{sku}\" memiliki tanggal kedaluwarsa berbeda dari baris #{firstRow} ({value}).",
+      "groupHasInvalidRows": "Tidak diimpor: baris lain dari produk \"{sku}\" (baris #{firstRow}) memiliki kesalahan. Semua baris satu produk dicatat bersama atau tidak sama sekali.",
+      "openingStockCommitFailed": "Stok awal untuk \"{sku}\" gagal dicatat; tidak ada stok yang berubah untuk produk ini."
     },
     "workflow": {
       "duplicatePolicyLabel": "Kebijakan baris duplikat",
       "duplicatePolicyHint": "Produk yang sudah ada tidak pernah ditimpa. Pilih apakah baris duplikat ditolak sebagai error atau dilewati.",
       "policyReject": "Tolak baris duplikat (tandai sebagai error)",
       "policySkip": "Lewati baris duplikat (pertahankan data lama)",
-      "openingStockNotReadyNotice": "Impor Stok Awal akan tersedia pada tahap berikutnya (Phase 4D). Anda tetap dapat melakukan pemeriksaan file lokal.",
       "maintenanceLockedNotice": "Mode pemeliharaan sedang aktif. Unggah, validasi, dan pemrosesan impor dikunci sementara.",
       "uploadValidateButton": "Unggah & Validasi Server",
       "uploadingStage": "Mengunggah file ke penyimpanan terproteksi ({percent}%)...",
@@ -1024,7 +1046,27 @@
         "too_many_rows": "Jumlah baris data melebihi batas maksimal 10.000 baris.",
         "malformed_csv": "Struktur CSV rusak atau tanda kutip tidak seimbang.",
         "malformed_xlsx": "Isi lembar kerja XLSX tidak dapat dibaca."
-      }
+      },
+      "duplicatePolicyHintOpeningStock": "Stok awal tidak pernah dicatat dua kali untuk satu produk. Pilih apakah produk yang sudah memiliki stok awal ditolak sebagai kesalahan atau dilewati.",
+      "policyRejectOpeningStock": "Tolak produk yang sudah memiliki stok awal (tandai sebagai kesalahan)",
+      "policySkipOpeningStock": "Lewati produk yang sudah memiliki stok awal (stok yang ada tetap utuh)",
+      "openingStockAtomicNotice": "Baris dikelompokkan per produk. Setiap produk dicatat sebagai satu transaksi stok awal berisi semua batch-nya: jika ada satu baris produk yang salah, produk tersebut tidak dicatat sama sekali.",
+      "previewDescriptionOpeningStock": "Tinjau baris yang siap dicatat, duplikat, dan kesalahan sebelum mencatat stok awal melalui mesin inventaris.",
+      "metricPostable": "Siap Dicatat",
+      "metricProducts": "Produk Akan Dicatat",
+      "badgePost": "Siap Dicatat",
+      "badgePosted": "Tercatat",
+      "batchLabel": "Batch {batch}",
+      "transactionLabel": "Transaksi {number}",
+      "commitButtonOpeningStock": "Catat Stok Awal ({count} baris, {groups} produk)",
+      "committingOpeningStock": "Mencatat stok awal ({processed}/{total})...",
+      "summaryTitleOpeningStock": "Ringkasan Impor Stok Awal",
+      "summaryCompletedOpeningStock": "Impor stok awal selesai. {succeeded} baris dicatat dalam {transactions} transaksi, {skipped} dilewati.",
+      "summaryCompletedWithErrorsOpeningStock": "Impor selesai dengan catatan: {succeeded} baris dicatat dalam {transactions} transaksi, {skipped} dilewati, {failed} baris error/gagal.",
+      "summaryFailedOpeningStock": "Tidak ada stok awal yang dicatat ({failed} baris error/gagal).",
+      "summaryCancelledOpeningStock": "Pekerjaan impor dibatalkan; stok awal yang sudah dicatat untuk produk sebelumnya tetap disimpan.",
+      "postedTransactionsTitle": "Transaksi stok awal yang dicatat",
+      "postedTransactionItem": "{number} · {sku} ({rows} baris)"
     }
   }
 }

@@ -24,10 +24,12 @@ import { Input } from '@/components/ui/input';
 import { useRouter } from '@/lib/i18n/navigation';
 import { uploadImportFileAuthenticated } from '@/lib/import-export/browser-upload';
 import type {
+  ImportChunkTransactionItem,
   ImportErrorHistoryResponse,
   ImportErrorHistoryRow,
   StructuredImportError,
 } from '@/lib/import-export/errors';
+import type { ImportJobAuthoritativeStatus } from '@/lib/import-export/job-status';
 import {
   type ImportFileValidation,
   validateImportFile,
@@ -56,6 +58,8 @@ interface ValidationSummaryState {
   creatableRows: number;
   duplicateSkipRows: number;
   invalidRows: number;
+  /** Opening Stock only: product groups that will each post one inventory transaction. */
+  validGroups: number;
 }
 
 interface CommitResultState {
@@ -67,6 +71,10 @@ interface CommitResultState {
   skippedRows: number;
   failedRows: number;
   invalidRows: number;
+  /** Opening Stock only: transactions confirmed by PostgreSQL during this session. */
+  transactions: ImportChunkTransactionItem[];
+  /** Opening Stock only: authoritative job-wide count of distinct linked transactions. */
+  transactionsCreated: number;
 }
 
 type WorkflowStage =
@@ -108,6 +116,7 @@ function formatErrorParams(
     value: '',
     sku: '',
     barcode: '',
+    batchNumber: '',
     firstRow: '',
     max: '',
   };
@@ -121,10 +130,12 @@ function formatErrorParams(
 }
 
 /**
- * Import workspace (Phase 4A pre-check + Phase 4C full Products Import workflow).
+ * Import workspace (Phase 4A pre-check + Phase 4C Products + Phase 4D Opening Stock workflows).
  *
  * - Keeps the Phase 4A non-authoritative local pre-check button intact.
- * - Executes the full Products Import lifecycle:
+ * - Opening Stock rows are grouped by product in PostgreSQL; each group posts exactly one
+ *   `opening_stock` inventory transaction through the M2 engine (all batches or none).
+ * - Executes the full import lifecycle:
  *   reserve job -> authenticated direct upload (standard <= 6 MB / TUS > 6 MB) ->
  *   server verify -> lazy parse -> bounded chunk staging -> authoritative server validation ->
  *   row preview (valid, duplicate-skip, invalid) -> bounded chunk commit with lease & safe retry.
@@ -154,6 +165,12 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
   const activeLeaseTokenRef = React.useRef<string | null>(null);
   const uploadedStoragePathRef = React.useRef<string | null>(null);
   const sourceVerifiedRef = React.useRef<boolean>(false);
+  // Opening Stock transactions confirmed by the server, keyed by transaction id (kept across retries)
+  const postedTransactionsRef = React.useRef<Map<string, ImportChunkTransactionItem>>(new Map());
+  /** True once a /commit request has been sent for the active job (its outcome may be unknown). */
+  const commitAttemptedRef = React.useRef<boolean>(false);
+  /** True once any commit/start response for the active job failed or was lost. */
+  const commitInterruptedRef = React.useRef<boolean>(false);
 
   // Validation preview state
   const [validationSummary, setValidationSummary] = React.useState<ValidationSummaryState | null>(
@@ -190,6 +207,9 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
     activeLeaseTokenRef.current = null;
     uploadedStoragePathRef.current = null;
     sourceVerifiedRef.current = false;
+    postedTransactionsRef.current = new Map();
+    commitAttemptedRef.current = false;
+    commitInterruptedRef.current = false;
     if (rotateIdempotencyKey) {
       jobIdempotencyKeyRef.current = generateClientUuid();
     }
@@ -272,7 +292,7 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
   }
 
   async function handleUploadAndValidate() {
-    if (!file || importType !== 'products' || maintenanceActive) return;
+    if (!file || maintenanceActive) return;
 
     setWorkflowError(null);
     setCanRetryPrepare(false);
@@ -296,9 +316,15 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
       // 2. Lazy-load parser and check headers / row count before reserving a server job
       setStage('parsing');
       setProgressText(t('importExport.workflow.parsingStage'));
-      const { parseProductsImportBytes, chunkStagedImportRows } =
-        await import('@/lib/import-export/products-parser');
-      const parsed = await parseProductsImportBytes(bytes, validation.format);
+      const { chunkStagedImportRows } = await import('@/lib/import-export/products-parser');
+      const parsed =
+        importType === 'opening_stock'
+          ? await (
+              await import('@/lib/import-export/opening-stock-parser')
+            ).parseOpeningStockImportBytes(bytes, validation.format)
+          : await (
+              await import('@/lib/import-export/products-parser')
+            ).parseProductsImportBytes(bytes, validation.format);
       if (!parsed.ok) {
         const columns =
           parsed.missingColumns?.join(', ') ?? parsed.duplicateHeaders?.join(', ') ?? '';
@@ -316,7 +342,7 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
         headers: { 'Content-Type': 'application/json' },
         cache: 'no-store',
         body: JSON.stringify({
-          importType: 'products',
+          importType,
           filename: file.name,
           fileSizeBytes: file.size,
           duplicatePolicy,
@@ -435,6 +461,7 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
               creatableRows: number;
               duplicateSkipRows: number;
               invalidRows: number;
+              validGroups: number;
             };
           }
         | { ok: false; messageKey?: string };
@@ -453,6 +480,7 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
         creatableRows: valBody.data.creatableRows,
         duplicateSkipRows: valBody.data.duplicateSkipRows,
         invalidRows: valBody.data.invalidRows,
+        validGroups: valBody.data.validGroups ?? 0,
       });
       setStage('preview');
       setProgressText('');
@@ -465,13 +493,58 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
     }
   }
 
-  async function handleCommitProducts() {
+  /**
+   * Lost-response recovery: asks PostgreSQL (read-only) what actually happened to the job. When the
+   * job is terminal, renders its authoritative summary and posted transactions and returns true; the
+   * job is never committed again. Returns false when the job can still be processed (or on error),
+   * so the caller continues with the normal, lease-protected chunk loop.
+   */
+  async function recoverFromAuthoritativeStatus(jobId: string): Promise<boolean> {
+    try {
+      const res = await fetch(`/api/imports/${jobId}/status`, {
+        method: 'GET',
+        cache: 'no-store',
+      });
+      const body = (await res.json()) as
+        { ok: true; data: ImportJobAuthoritativeStatus } | { ok: false; messageKey?: string };
+      if (!res.ok || !body.ok || !body.data.terminal) return false;
+
+      const job = body.data;
+      activeLeaseTokenRef.current = null;
+      setWorkflowError(null);
+      setCanRetryCommit(false);
+      setCommitProgress({ processed: job.processedRows, total: job.validRows });
+      setCommitResult({
+        jobId: job.jobId,
+        status: job.status,
+        totalRows: job.totalRows,
+        processedRows: job.processedRows,
+        succeededRows: job.succeededRows,
+        skippedRows: job.skippedRows,
+        failedRows: job.failedRows,
+        invalidRows: job.invalidRows,
+        transactions: job.transactions,
+        transactionsCreated: job.transactionsCreated,
+      });
+      setStage('done');
+      router.refresh();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function handleCommit() {
     const jobId = validationSummary?.jobId ?? activeJobIdRef.current;
     if (!jobId || maintenanceActive) return;
 
     setWorkflowError(null);
     setCanRetryCommit(false);
     setStage('committing');
+
+    // A retry after an earlier /commit whose outcome is unknown (e.g. lost response): the server may
+    // already have finished the job. Show the authoritative result instead of re-committing.
+    if (commitAttemptedRef.current && (await recoverFromAuthoritativeStatus(jobId))) return;
 
     try {
       // Reuse active lease token on immediate retry after a transient chunk error;
@@ -495,9 +568,18 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
                 remainingValidRows: number;
               };
             }
-          | { ok: false; messageKey?: string };
+          | { ok: false; code?: string; messageKey?: string };
 
         if (!startRes.ok || !startBody.ok) {
+          commitInterruptedRef.current = true;
+          // A job finished elsewhere (another tab, or a lost final response) is no longer startable.
+          if (
+            !startBody.ok &&
+            startBody.code === 'IMPORT_INVALID_STATE' &&
+            (await recoverFromAuthoritativeStatus(jobId))
+          ) {
+            return;
+          }
           setWorkflowError(translateApiError(startBody.ok ? null : startBody));
           setCanRetryCommit(true);
           setStage('preview');
@@ -514,6 +596,7 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
       // Bounded idempotent chunk loop until PostgreSQL confirms done === true
       let finished = false;
       while (!finished) {
+        commitAttemptedRef.current = true;
         const commitRes = await fetch(`/api/imports/${jobId}/commit`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -536,19 +619,38 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
                 skippedRows: number;
                 failedRows: number;
                 invalidRows: number;
+                chunkTransactions?: ImportChunkTransactionItem[];
+                transactionsCreated?: number;
                 done: boolean;
               };
             }
           | { ok: false; code?: string; messageKey?: string };
 
         if (!commitRes.ok || !commitBody.ok) {
+          commitInterruptedRef.current = true;
           if (!commitBody.ok && commitBody.code === 'IMPORT_LEASE_INVALID') {
             activeLeaseTokenRef.current = null;
+          }
+          // The lease is released when a job reaches a terminal state: if that is why the lease is
+          // invalid, the work is already done - render it rather than a misleading error.
+          if (
+            !commitBody.ok &&
+            (commitBody.code === 'IMPORT_LEASE_INVALID' ||
+              commitBody.code === 'IMPORT_INVALID_STATE') &&
+            (await recoverFromAuthoritativeStatus(jobId))
+          ) {
+            return;
           }
           setWorkflowError(translateApiError(commitBody.ok ? null : commitBody));
           setCanRetryCommit(true);
           setStage('preview');
           return;
+        }
+
+        for (const tx of commitBody.data.chunkTransactions ?? []) {
+          if (tx.transactionId) {
+            postedTransactionsRef.current.set(tx.transactionId, tx);
+          }
         }
 
         setCommitProgress({
@@ -558,6 +660,11 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
 
         if (commitBody.data.done) {
           finished = true;
+          // After an interrupted chunk, the client-side list misses transactions whose response was
+          // lost: take the complete, authoritative list from the database instead.
+          if (commitInterruptedRef.current && (await recoverFromAuthoritativeStatus(jobId))) {
+            return;
+          }
           activeLeaseTokenRef.current = null;
           setCommitResult({
             jobId: commitBody.data.jobId,
@@ -568,6 +675,8 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
             skippedRows: commitBody.data.skippedRows,
             failedRows: commitBody.data.failedRows,
             invalidRows: commitBody.data.invalidRows,
+            transactions: Array.from(postedTransactionsRef.current.values()),
+            transactionsCreated: commitBody.data.transactionsCreated ?? 0,
           });
           setStage('done');
           // Refresh server-rendered ImportHistoryPanel so the finished job appears immediately
@@ -575,6 +684,7 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
         }
       }
     } catch {
+      commitInterruptedRef.current = true;
       setWorkflowError(t('errors.internal'));
       setCanRetryCommit(true);
       setStage('preview');
@@ -622,6 +732,8 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
         skippedRows: body.data.skippedRows,
         failedRows: body.data.failedRows,
         invalidRows: validationSummary?.invalidRows ?? 0,
+        transactions: Array.from(postedTransactionsRef.current.values()),
+        transactionsCreated: postedTransactionsRef.current.size,
       });
       setStage('done');
       router.refresh();
@@ -640,6 +752,8 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
     stage === 'validating' ||
     stage === 'committing';
 
+  const isOpeningStock = importType === 'opening_stock';
+
   function previewBadge(row: ImportErrorHistoryRow): {
     tone: 'success' | 'warning' | 'danger' | 'neutral';
     label: string;
@@ -651,10 +765,22 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
       return { tone: 'warning', label: t('importExport.workflow.badgeSkipDuplicate') };
     }
     if (row.validationStatus === 'valid') {
-      return { tone: 'success', label: t('importExport.workflow.badgeCreate') };
+      return {
+        tone: 'success',
+        label: t(
+          isOpeningStock ? 'importExport.workflow.badgePost' : 'importExport.workflow.badgeCreate',
+        ),
+      };
     }
     if (row.validationStatus === 'processed') {
-      return { tone: 'success', label: t('importExport.workflow.badgeProcessed') };
+      return {
+        tone: 'success',
+        label: t(
+          isOpeningStock
+            ? 'importExport.workflow.badgePosted'
+            : 'importExport.workflow.badgeProcessed',
+        ),
+      };
     }
     if (row.validationStatus === 'skipped') {
       return { tone: 'neutral', label: t('importExport.workflow.badgeSkipped') };
@@ -728,35 +854,51 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
             </div>
           </fieldset>
 
-          {importType === 'opening_stock' ? (
-            <Alert variant="info" role="note" data-testid="import-opening-stock-not-ready">
+          {isOpeningStock ? (
+            <Alert variant="info" role="note" data-testid="import-opening-stock-atomic-notice">
               <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <AlertDescription>
-                {t('importExport.workflow.openingStockNotReadyNotice')}
+                {t('importExport.workflow.openingStockAtomicNotice')}
               </AlertDescription>
             </Alert>
-          ) : (
-            <FormField
+          ) : null}
+
+          <FormField
+            id="import-duplicate-policy"
+            label={t('importExport.workflow.duplicatePolicyLabel')}
+            description={t(
+              isOpeningStock
+                ? 'importExport.workflow.duplicatePolicyHintOpeningStock'
+                : 'importExport.workflow.duplicatePolicyHint',
+            )}
+          >
+            <select
               id="import-duplicate-policy"
-              label={t('importExport.workflow.duplicatePolicyLabel')}
-              description={t('importExport.workflow.duplicatePolicyHint')}
+              value={duplicatePolicy}
+              disabled={isBusy || stage === 'preview'}
+              onChange={(event) => {
+                setDuplicatePolicy(event.target.value as ImportDuplicatePolicy);
+                resetWorkflowState(true);
+              }}
+              data-testid="import-duplicate-policy"
+              className="border-input bg-background text-foreground focus-visible:ring-ring flex h-10 w-full max-w-md rounded-md border px-3 py-2 text-sm focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <select
-                id="import-duplicate-policy"
-                value={duplicatePolicy}
-                disabled={isBusy || stage === 'preview'}
-                onChange={(event) => {
-                  setDuplicatePolicy(event.target.value as ImportDuplicatePolicy);
-                  resetWorkflowState(true);
-                }}
-                data-testid="import-duplicate-policy"
-                className="border-input bg-background text-foreground focus-visible:ring-ring flex h-10 w-full max-w-md rounded-md border px-3 py-2 text-sm focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <option value="reject">{t('importExport.workflow.policyReject')}</option>
-                <option value="skip">{t('importExport.workflow.policySkip')}</option>
-              </select>
-            </FormField>
-          )}
+              <option value="reject">
+                {t(
+                  isOpeningStock
+                    ? 'importExport.workflow.policyRejectOpeningStock'
+                    : 'importExport.workflow.policyReject',
+                )}
+              </option>
+              <option value="skip">
+                {t(
+                  isOpeningStock
+                    ? 'importExport.workflow.policySkipOpeningStock'
+                    : 'importExport.workflow.policySkip',
+                )}
+              </option>
+            </select>
+          </FormField>
 
           <section aria-labelledby="import-limits-title" data-testid="import-limits">
             <h3
@@ -832,23 +974,21 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
               {checking ? t('importExport.checking') : t('importExport.checkButton')}
             </Button>
 
-            {importType === 'products' ? (
-              <Button
-                type="button"
-                onClick={() => void handleUploadAndValidate()}
-                disabled={!file || checking || isBusy || maintenanceActive || stage === 'preview'}
-                data-testid="import-upload-validate-button"
-              >
-                {isBusy && stage !== 'committing' ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Upload className="h-4 w-4" aria-hidden="true" />
-                )}
-                <span>{t('importExport.workflow.uploadValidateButton')}</span>
-              </Button>
-            ) : null}
+            <Button
+              type="button"
+              onClick={() => void handleUploadAndValidate()}
+              disabled={!file || checking || isBusy || maintenanceActive || stage === 'preview'}
+              data-testid="import-upload-validate-button"
+            >
+              {isBusy && stage !== 'committing' ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Upload className="h-4 w-4" aria-hidden="true" />
+              )}
+              <span>{t('importExport.workflow.uploadValidateButton')}</span>
+            </Button>
 
-            {canRetryPrepare && file && importType === 'products' ? (
+            {canRetryPrepare && file ? (
               <Button
                 type="button"
                 variant="secondary"
@@ -925,7 +1065,13 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
         <Card data-testid="import-validation-preview">
           <CardHeader>
             <CardTitle className="text-base">{t('importExport.workflow.previewTitle')}</CardTitle>
-            <CardDescription>{t('importExport.workflow.previewDescription')}</CardDescription>
+            <CardDescription>
+              {t(
+                isOpeningStock
+                  ? 'importExport.workflow.previewDescriptionOpeningStock'
+                  : 'importExport.workflow.previewDescription',
+              )}
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -942,7 +1088,11 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
               </div>
               <div className="border-border rounded-lg border p-3">
                 <p className="text-muted-foreground text-xs">
-                  {t('importExport.workflow.metricCreatable')}
+                  {t(
+                    isOpeningStock
+                      ? 'importExport.workflow.metricPostable'
+                      : 'importExport.workflow.metricCreatable',
+                  )}
                 </p>
                 <p
                   className="mt-1 text-lg font-semibold text-emerald-700 tabular-nums dark:text-emerald-400"
@@ -950,6 +1100,14 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
                 >
                   {validationSummary.creatableRows}
                 </p>
+                {isOpeningStock ? (
+                  <p
+                    className="text-muted-foreground mt-0.5 text-xs tabular-nums"
+                    data-testid="import-preview-groups"
+                  >
+                    {t('importExport.workflow.metricProducts')}: {validationSummary.validGroups}
+                  </p>
+                ) : null}
               </div>
               <div className="border-border rounded-lg border p-3">
                 <p className="text-muted-foreground text-xs">
@@ -1014,7 +1172,12 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
                 {previewRows.map((row) => {
                   const badge = previewBadge(row);
                   const skuVal = String(row.rawPayload.sku ?? '').trim();
-                  const nameVal = String(row.rawPayload.product_name ?? '').trim();
+                  const nameVal = String(
+                    row.rawPayload.product_name ?? row.targetProductName ?? '',
+                  ).trim();
+                  const batchVal = isOpeningStock
+                    ? String(row.rawPayload.batch_number ?? '').trim()
+                    : '';
                   return (
                     <li
                       key={row.id}
@@ -1029,6 +1192,18 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
                           {skuVal || nameVal ? (
                             <span className="text-muted-foreground ml-2 break-all">
                               {[skuVal, nameVal].filter(Boolean).join(' · ')}
+                            </span>
+                          ) : null}
+                          {batchVal ? (
+                            <span className="text-muted-foreground ml-2 break-all">
+                              {t('importExport.workflow.batchLabel', { batch: batchVal })}
+                            </span>
+                          ) : null}
+                          {row.createdTransactionNumber ? (
+                            <span className="text-muted-foreground ml-2 font-mono break-all">
+                              {t('importExport.workflow.transactionLabel', {
+                                number: row.createdTransactionNumber,
+                              })}
                             </span>
                           ) : null}
                         </div>
@@ -1072,7 +1247,7 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
             <div className="border-border flex flex-wrap items-center gap-2 border-t pt-4">
               <Button
                 type="button"
-                onClick={() => void handleCommitProducts()}
+                onClick={() => void handleCommit()}
                 disabled={
                   validationSummary.validRows === 0 ||
                   stage === 'committing' ||
@@ -1088,13 +1263,23 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
                 )}
                 <span>
                   {stage === 'committing' && commitProgress
-                    ? t('importExport.workflow.committing', {
-                        processed: commitProgress.processed,
-                        total: commitProgress.total,
-                      })
-                    : t('importExport.workflow.commitButton', {
-                        count: validationSummary.creatableRows,
-                      })}
+                    ? t(
+                        isOpeningStock
+                          ? 'importExport.workflow.committingOpeningStock'
+                          : 'importExport.workflow.committing',
+                        {
+                          processed: commitProgress.processed,
+                          total: commitProgress.total,
+                        },
+                      )
+                    : isOpeningStock
+                      ? t('importExport.workflow.commitButtonOpeningStock', {
+                          count: validationSummary.creatableRows,
+                          groups: validationSummary.validGroups,
+                        })
+                      : t('importExport.workflow.commitButton', {
+                          count: validationSummary.creatableRows,
+                        })}
                 </span>
               </Button>
 
@@ -1102,7 +1287,7 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
                 <Button
                   type="button"
                   variant="secondary"
-                  onClick={() => void handleCommitProducts()}
+                  onClick={() => void handleCommit()}
                   disabled={stage === 'committing' || maintenanceActive}
                   data-testid="import-retry-commit-button"
                 >
@@ -1134,7 +1319,13 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
         <Card data-testid="import-commit-summary">
           <CardHeader>
             <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base">
-              <span>{t('importExport.workflow.summaryTitle')}</span>
+              <span>
+                {t(
+                  isOpeningStock
+                    ? 'importExport.workflow.summaryTitleOpeningStock'
+                    : 'importExport.workflow.summaryTitle',
+                )}
+              </span>
               <StatusBadge
                 tone={
                   commitResult.status === 'completed'
@@ -1162,25 +1353,50 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
               }
               role="status"
             >
-              <AlertDescription>
-                {commitResult.status === 'completed'
-                  ? t('importExport.workflow.summaryCompleted', {
-                      succeeded: commitResult.succeededRows,
-                      skipped: commitResult.skippedRows,
-                    })
-                  : commitResult.status === 'completed_with_errors'
-                    ? t('importExport.workflow.summaryCompletedWithErrors', {
-                        succeeded: commitResult.succeededRows,
-                        skipped: commitResult.skippedRows,
-                        failed: commitResult.invalidRows + commitResult.failedRows,
-                      })
-                    : commitResult.status === 'cancelled'
-                      ? t('importExport.workflow.summaryCancelled')
-                      : t('importExport.workflow.summaryFailed', {
-                          failed: commitResult.invalidRows + commitResult.failedRows,
-                        })}
+              <AlertDescription data-testid="import-commit-summary-text">
+                {(() => {
+                  const suffix = isOpeningStock ? 'OpeningStock' : '';
+                  const params = {
+                    succeeded: commitResult.succeededRows,
+                    skipped: commitResult.skippedRows,
+                    failed: commitResult.invalidRows + commitResult.failedRows,
+                    transactions: commitResult.transactionsCreated,
+                  };
+                  switch (commitResult.status) {
+                    case 'completed':
+                      return t(`importExport.workflow.summaryCompleted${suffix}`, params);
+                    case 'completed_with_errors':
+                      return t(`importExport.workflow.summaryCompletedWithErrors${suffix}`, params);
+                    case 'cancelled':
+                      return t(`importExport.workflow.summaryCancelled${suffix}`);
+                    default:
+                      return t(`importExport.workflow.summaryFailed${suffix}`, params);
+                  }
+                })()}
               </AlertDescription>
             </Alert>
+
+            {isOpeningStock && commitResult.transactions.length > 0 ? (
+              <section aria-labelledby="import-posted-transactions-title">
+                <h3 id="import-posted-transactions-title" className="mb-2 text-sm font-medium">
+                  {t('importExport.workflow.postedTransactionsTitle')}
+                </h3>
+                <ul
+                  className="text-muted-foreground space-y-1 text-xs"
+                  data-testid="import-posted-transactions"
+                >
+                  {commitResult.transactions.map((tx) => (
+                    <li key={tx.transactionId} className="font-mono break-all">
+                      {t('importExport.workflow.postedTransactionItem', {
+                        number: tx.transactionNumber ?? tx.transactionId,
+                        sku: tx.productSku ?? tx.productId,
+                        rows: tx.rowCount,
+                      })}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
 
             <Button
               type="button"
