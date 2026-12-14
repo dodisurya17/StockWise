@@ -44,6 +44,7 @@ export interface TransactionFormBootstrap {
   timezone: string;
   businessDate: string;
   expiryTrackingEnabled: boolean;
+  barcodeScannerEnabled: boolean;
 }
 
 export function getBusinessLocalDateIso(timeZone?: string | null, now = new Date()): string {
@@ -71,6 +72,90 @@ export function getBusinessLocalDateIso(timeZone?: string | null, now = new Date
   const month = parts.find((p) => p.type === 'month')?.value ?? '01';
   const day = parts.find((p) => p.type === 'day')?.value ?? '01';
   return `${year}-${month}-${day}`;
+}
+
+export interface TransactionUnitRow {
+  id: string;
+  name: string;
+  symbol: string;
+  dimension: string;
+  allows_decimal: boolean;
+}
+
+export function toTransactionUnitChoice(
+  unit: TransactionUnitRow,
+  conversionFactor: string,
+  isBase: boolean,
+): TransactionUnitChoice {
+  return {
+    unitId: unit.id,
+    name: unit.name,
+    symbol: unit.symbol,
+    dimension: unit.dimension as UnitDimension,
+    allowsDecimal: unit.allows_decimal,
+    conversionFactor,
+    isBase,
+  };
+}
+
+/**
+ * Whether a product may appear in a transaction workflow. Archived products are excluded unless
+ * the workflow allows archived products that still hold stock (Stock Out and Adjustments).
+ */
+export function isTransactionProductEligible(
+  isActive: boolean,
+  quantityOnHand: number,
+  includeArchivedWithStock: boolean,
+): boolean {
+  return isActive || (includeArchivedWithStock && quantityOnHand > 0);
+}
+
+export function sortTransactionBatches(
+  batches: TransactionBatchChoice[],
+): TransactionBatchChoice[] {
+  return [...batches].sort((a, b) => {
+    if (a.expiryDate !== b.expiryDate) return a.expiryDate < b.expiryDate ? -1 : 1;
+    if (a.receivedAt !== b.receivedAt) return a.receivedAt < b.receivedAt ? -1 : 1;
+    return a.batchId < b.batchId ? -1 : a.batchId > b.batchId ? 1 : 0;
+  });
+}
+
+/**
+ * Builds one `TransactionProductData`. Used by BOTH the whole-list bootstrap and the single-product
+ * server lookup after a barcode scan, so the two can never disagree about a product's shape.
+ */
+export function assembleTransactionProduct(args: {
+  product: {
+    id: string;
+    sku: string;
+    name: string;
+    is_active: boolean;
+    tracks_expiry: boolean;
+    purchase_price: number | string | null;
+  };
+  baseUnit: TransactionUnitRow;
+  conversionUnits: TransactionUnitChoice[];
+  balance: { quantity_on_hand: number | string; average_unit_cost: number | string } | undefined;
+  batches: TransactionBatchChoice[];
+  barcodes: string[];
+}): TransactionProductData {
+  const { product, baseUnit, balance } = args;
+  return {
+    id: product.id,
+    sku: product.sku,
+    name: product.name,
+    barcodes: args.barcodes,
+    isActive: product.is_active,
+    tracksExpiry: product.tracks_expiry,
+    purchasePrice: String(product.purchase_price ?? 0),
+    baseUnitId: baseUnit.id,
+    baseUnitSymbol: baseUnit.symbol,
+    baseUnitDimension: baseUnit.dimension as UnitDimension,
+    quantityOnHand: String(balance?.quantity_on_hand ?? 0),
+    averageUnitCost: String(balance?.average_unit_cost ?? 0),
+    units: [toTransactionUnitChoice(baseUnit, '1', true), ...args.conversionUnits],
+    batches: sortTransactionBatches(args.batches),
+  };
 }
 
 export async function loadTransactionFormBootstrap(
@@ -130,15 +215,7 @@ export async function loadTransactionFormBootstrap(
     const u = unitMap.get(c.from_unit_id);
     if (!u) continue;
     const arr = conversionsByProduct.get(c.product_id) ?? [];
-    arr.push({
-      unitId: u.id,
-      name: u.name,
-      symbol: u.symbol,
-      dimension: u.dimension as UnitDimension,
-      allowsDecimal: u.allows_decimal,
-      conversionFactor: String(c.conversion_factor),
-      isBase: false,
-    });
+    arr.push(toTransactionUnitChoice(u, String(c.conversion_factor), false));
     conversionsByProduct.set(c.product_id, arr);
   }
 
@@ -161,45 +238,25 @@ export async function loadTransactionFormBootstrap(
   for (const p of productsRes.data ?? []) {
     const bal = balanceMap.get(p.id);
     const qtyNum = Number(bal?.quantity_on_hand ?? 0);
-    if (!p.is_active && !(options.includeArchivedWithStock && qtyNum > 0)) {
+    if (
+      !isTransactionProductEligible(p.is_active, qtyNum, Boolean(options.includeArchivedWithStock))
+    ) {
       continue;
     }
 
     const baseUnit = unitMap.get(p.base_unit_id);
     if (!baseUnit) continue;
 
-    const baseChoice: TransactionUnitChoice = {
-      unitId: baseUnit.id,
-      name: baseUnit.name,
-      symbol: baseUnit.symbol,
-      dimension: baseUnit.dimension as UnitDimension,
-      allowsDecimal: baseUnit.allows_decimal,
-      conversionFactor: '1',
-      isBase: true,
-    };
-
-    const productBatches = (batchesByProduct.get(p.id) ?? []).sort((a, b) => {
-      if (a.expiryDate !== b.expiryDate) return a.expiryDate < b.expiryDate ? -1 : 1;
-      if (a.receivedAt !== b.receivedAt) return a.receivedAt < b.receivedAt ? -1 : 1;
-      return a.batchId < b.batchId ? -1 : a.batchId > b.batchId ? 1 : 0;
-    });
-
-    products.push({
-      id: p.id,
-      sku: p.sku,
-      name: p.name,
-      barcodes: barcodesByProduct.get(p.id) ?? [],
-      isActive: p.is_active,
-      tracksExpiry: p.tracks_expiry,
-      purchasePrice: String(p.purchase_price ?? 0),
-      baseUnitId: baseUnit.id,
-      baseUnitSymbol: baseUnit.symbol,
-      baseUnitDimension: baseUnit.dimension as UnitDimension,
-      quantityOnHand: String(bal?.quantity_on_hand ?? 0),
-      averageUnitCost: String(bal?.average_unit_cost ?? 0),
-      units: [baseChoice, ...(conversionsByProduct.get(p.id) ?? [])],
-      batches: productBatches,
-    });
+    products.push(
+      assembleTransactionProduct({
+        product: p,
+        baseUnit,
+        conversionUnits: conversionsByProduct.get(p.id) ?? [],
+        balance: bal,
+        batches: batchesByProduct.get(p.id) ?? [],
+        barcodes: barcodesByProduct.get(p.id) ?? [],
+      }),
+    );
   }
 
   return {
@@ -209,5 +266,6 @@ export async function loadTransactionFormBootstrap(
     timezone: context.settings.timezone,
     businessDate: getBusinessLocalDateIso(context.settings.timezone),
     expiryTrackingEnabled: context.enabledFeatures.expiry_tracking,
+    barcodeScannerEnabled: context.enabledFeatures.barcode_scanner,
   };
 }

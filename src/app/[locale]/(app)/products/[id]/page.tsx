@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { ProductDetailClient } from '@/components/products/ProductDetailClient';
 import { Button } from '@/components/ui/button';
 import { Link } from '@/lib/i18n/navigation';
+import type { StoredBarcodeSymbology } from '@/lib/barcode/barcode-utils';
 import { evaluateStockAvailability } from '@/lib/inventory/calculations';
 import { requirePageAppContext } from '@/lib/queries/app-context';
 import { createSignedImageUrl } from '@/lib/storage/images-server';
@@ -66,7 +67,7 @@ export default async function ProductDetailPage({
       .maybeSingle(),
     supabase
       .from('product_barcodes')
-      .select('id, barcode, is_primary')
+      .select('id, barcode, symbology, canonical_key, is_primary')
       .eq('product_id', id)
       .order('is_primary', { ascending: false })
       .order('created_at', { ascending: true }),
@@ -181,6 +182,8 @@ export default async function ProductDetailPage({
         barcodes={(barcodesRes.data ?? []).map((b) => ({
           id: b.id,
           barcode: b.barcode,
+          symbology: (b.symbology ?? 'UNKNOWN') as StoredBarcodeSymbology,
+          canonicalKey: b.canonical_key,
           isPrimary: b.is_primary,
         }))}
         conversions={(conversionsRes.data ?? []).map((c) => {
@@ -223,6 +226,7 @@ export default async function ProductDetailPage({
         currencyCode={context.settings.currencyCode}
         timezone={context.settings.timezone}
         highlightedBatchId={highlightedBatchId}
+        barcodeScannerEnabled={context.enabledFeatures.barcode_scanner}
       />
     </div>
   );

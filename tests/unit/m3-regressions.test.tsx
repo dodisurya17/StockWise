@@ -75,6 +75,11 @@ vi.mock('@/lib/actions/suppliers', () => ({
   deleteSupplierAction: vi.fn(),
 }));
 
+// The barcode scanner resolves scans through a server action; this suite does not scan.
+vi.mock('@/lib/actions/barcode-lookup', () => ({
+  lookupBarcodeAction: vi.fn(),
+}));
+
 import { StockHistoryClient } from '@/components/history/StockHistoryClient';
 import { TransactionDetailClient } from '@/components/history/TransactionDetailClient';
 import { ProductDetailClient } from '@/components/products/ProductDetailClient';

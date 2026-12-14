@@ -653,25 +653,31 @@ export type Database = {
       product_barcodes: {
         Row: {
           barcode: string;
+          canonical_key: string;
           created_at: string;
           id: string;
           is_primary: boolean;
           product_id: string;
+          symbology: string;
         };
         ComputedFields: never;
         Insert: {
           barcode: string;
+          canonical_key?: string;
           created_at?: string;
           id?: string;
           is_primary?: boolean;
           product_id: string;
+          symbology?: string;
         };
         Update: {
           barcode?: string;
+          canonical_key?: string;
           created_at?: string;
           id?: string;
           is_primary?: boolean;
           product_id?: string;
+          symbology?: string;
         };
         Relationships: [
           {
@@ -1192,6 +1198,17 @@ export type Database = {
           p_transaction_type: string;
         };
         Returns: Json;
+      };
+      rpc_find_product_barcodes: {
+        Args: { p_canonical_keys: string[]; p_legacy_raw: string[] };
+        Returns: {
+          barcode: string;
+          canonical_key: string;
+          name: string;
+          product_id: string;
+          sku: string;
+          symbology: string;
+        }[];
       };
       rpc_get_system_operation_status: { Args: Record<PropertyKey, never>; Returns: Json };
       rpc_post_stock_count: {

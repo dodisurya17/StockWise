@@ -6,6 +6,7 @@ import { StockCountWorkspace } from '@/components/stock-opname/StockCountWorkspa
 import { Button } from '@/components/ui/button';
 import { Link } from '@/lib/i18n/navigation';
 import { requirePageAppContext } from '@/lib/queries/app-context';
+import { STOCK_COUNT_ITEM_SELECT, toStockCountItemView } from '@/lib/queries/stock-count-items';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,9 +36,7 @@ export default async function StockOpnameDetailPage({
   const [itemsRes, unitsRes] = await Promise.all([
     supabase
       .from('stock_count_items')
-      .select(
-        'id, product_id, batch_id, system_quantity_snapshot, counted_quantity, balance_version_snapshot, notes, products(name, sku, base_unit_id), stock_batches(batch_number, expiry_date)',
-      )
+      .select(STOCK_COUNT_ITEM_SELECT)
       .eq('stock_count_id', id)
       .order('created_at', { ascending: true }),
     supabase.from('units').select('id, symbol, allows_decimal'),
@@ -69,29 +68,16 @@ export default async function StockOpnameDetailPage({
     (batchRes.data ?? []).map((b) => [`${b.product_id}:${b.batch_id}`, Number(b.version)]),
   );
 
-  const items = rawItems.map((row) => {
-    const prod = Array.isArray(row.products) ? row.products[0] : row.products;
-    const batch = Array.isArray(row.stock_batches) ? row.stock_batches[0] : row.stock_batches;
-    const unit = prod ? unitById.get(prod.base_unit_id) : undefined;
-    const liveVersion = row.batch_id
-      ? (batchVersions.get(`${row.product_id}:${row.batch_id}`) ?? 0)
-      : (aggVersions.get(row.product_id) ?? 0);
-
-    return {
-      id: row.id,
-      productId: row.product_id,
-      productName: prod?.name ?? '',
-      productSku: prod?.sku ?? '',
-      unitSymbol: unit?.symbol ?? '',
-      allowsDecimal: unit?.allows_decimal ?? false,
-      batchNumber: batch?.batch_number ?? null,
-      expiryDate: batch?.expiry_date ?? null,
-      systemQuantitySnapshot: Number(row.system_quantity_snapshot),
-      countedQuantity: row.counted_quantity === null ? null : Number(row.counted_quantity),
-      notes: row.notes,
-      isStale: isOpen && liveVersion !== Number(row.balance_version_snapshot),
-    };
-  });
+  const items = rawItems.map((row) =>
+    toStockCountItemView(
+      row,
+      unitById,
+      row.batch_id
+        ? (batchVersions.get(`${row.product_id}:${row.batch_id}`) ?? 0)
+        : (aggVersions.get(row.product_id) ?? 0),
+      isOpen,
+    ),
+  );
 
   const workspaceKey = items
     .map(
@@ -126,6 +112,7 @@ export default async function StockOpnameDetailPage({
         }}
         items={items}
         timezone={context.settings.timezone}
+        barcodeScannerEnabled={context.enabledFeatures.barcode_scanner}
       />
     </div>
   );

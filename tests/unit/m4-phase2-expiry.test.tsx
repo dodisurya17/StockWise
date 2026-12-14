@@ -638,6 +638,7 @@ describe('M4 Phase 2 — Expiry Alerts Classification, Timezone, Auth, FEFO & Di
       timezone: 'Asia/Jakarta',
       currencyCode: 'IDR',
       expiryTrackingEnabled: true,
+      barcodeScannerEnabled: false,
       suppliers: [],
       products: [
         {

@@ -1,12 +1,14 @@
 'use client';
 
 import * as React from 'react';
-import { Package, Plus } from 'lucide-react';
+import { Package, Plus, ScanBarcode } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
+import { BarcodeScannerDialog } from '@/components/barcode/BarcodeScannerDialog';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { PaginationBar } from '@/components/shared/PaginationBar';
 import { SearchInput } from '@/components/shared/SearchInput';
 import { StatusBadge } from '@/components/shared/StatusBadge';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Select } from '@/components/ui/select';
@@ -18,6 +20,16 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import {
+  type BarcodeLookupResponse,
+  type BarcodeScanMetadata,
+  type BarcodeValidationResult,
+  type SupportedBarcodeFormat,
+  getAuthoritativeSymbology,
+  getBarcodeReasonMessageKey,
+} from '@/lib/barcode/barcode-utils';
+import { useBarcodeLookup } from '@/lib/barcode/use-barcode-lookup';
+import { useKeyboardWedge } from '@/lib/barcode/use-keyboard-wedge';
 import type { AppLocale } from '@/lib/constants/app';
 import { formatCurrency, formatNumber } from '@/lib/i18n/format';
 import { Link, useRouter } from '@/lib/i18n/navigation';
@@ -44,6 +56,7 @@ export interface ProductListClientProps {
   page: number;
   pageSize: number;
   currencyCode: string;
+  barcodeScannerEnabled?: boolean;
   initialFilters: {
     q: string;
     category: string;
@@ -59,6 +72,7 @@ export function ProductListClient({
   page,
   pageSize,
   currencyCode,
+  barcodeScannerEnabled = false,
   initialFilters,
 }: ProductListClientProps) {
   const t = useTranslations();
@@ -69,6 +83,18 @@ export function ProductListClient({
   const [category, setCategory] = React.useState(initialFilters.category);
   const [status, setStatus] = React.useState(initialFilters.status);
   const [stock, setStock] = React.useState(initialFilters.stock);
+  const [scannerOpen, setScannerOpen] = React.useState(false);
+  const skipNextDebounceRef = React.useRef(false);
+  // The product a scan resolved to, fetched by id from the server. The list below is built from a
+  // size-limited, pre-loaded catalog, so the resolved product may not be part of it.
+  const [scannedProduct, setScannedProduct] = React.useState<ProductListItem | null>(null);
+  const [scanFeedback, setScanFeedback] = React.useState<{
+    tone: 'success' | 'warning' | 'error';
+    message: string;
+    unknownBarcode?: string;
+    unknownSymbology?: SupportedBarcodeFormat;
+    matchedProductId?: string;
+  } | null>(null);
 
   function pushFilters(next: {
     q?: string;
@@ -95,6 +121,10 @@ export function ProductListClient({
   }
 
   React.useEffect(() => {
+    if (skipNextDebounceRef.current) {
+      skipNextDebounceRef.current = false;
+      return;
+    }
     const timer = setTimeout(() => {
       if (q !== initialFilters.q) {
         pushFilters({ q, page: 1 });
@@ -103,6 +133,98 @@ export function ProductListClient({
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q]);
+
+  function handleBarcodeRejected(validation: BarcodeValidationResult) {
+    setScanFeedback({
+      tone: 'error',
+      message: t(getBarcodeReasonMessageKey(validation.reason), {
+        identifier: validation.aimIdentifier ?? '',
+      }),
+    });
+  }
+
+  function applyBarcodeLookup(lookup: BarcodeLookupResponse, metadata?: BarcodeScanMetadata) {
+    setScannedProduct(
+      lookup.status === 'matched' && lookup.details?.kind === 'products'
+        ? lookup.details.product
+        : null,
+    );
+    if (lookup.status === 'invalid') {
+      setScanFeedback({
+        tone: 'error',
+        message: t(getBarcodeReasonMessageKey(lookup.reason), {
+          identifier: lookup.aimIdentifier ?? '',
+        }),
+      });
+      return;
+    }
+    if (lookup.status === 'ambiguous') {
+      setScanFeedback({
+        tone: 'warning',
+        message: t('barcode.ambiguousScanPrompt', {
+          barcode: lookup.normalized,
+          count: lookup.matches.length,
+        }),
+      });
+      return;
+    }
+    if (lookup.status === 'not_found') {
+      const explicitSymbology = getAuthoritativeSymbology(metadata) ?? undefined;
+      setScanFeedback({
+        tone: 'warning',
+        message: t('barcode.notFoundCreatePrompt', { barcode: lookup.normalized }),
+        unknownBarcode: lookup.normalized,
+        unknownSymbology: explicitSymbology,
+      });
+      return;
+    }
+    if (lookup.status === 'duplicate') {
+      skipNextDebounceRef.current = true;
+      setStatus('all');
+      setQ(lookup.normalized);
+      pushFilters({ q: lookup.normalized, status: 'all', page: 1 });
+      setScanFeedback({
+        tone: 'warning',
+        message: t('barcode.duplicateMatches', {
+          barcode: lookup.normalized,
+          count: lookup.matches.length,
+        }),
+      });
+      return;
+    }
+
+    skipNextDebounceRef.current = true;
+    setStatus('all');
+    setQ(lookup.match.barcode);
+    pushFilters({ q: lookup.match.barcode, status: 'all', page: 1 });
+    setScanFeedback({
+      tone: 'success',
+      message: t('barcode.matchedProduct', {
+        name: lookup.match.name,
+        sku: lookup.match.sku,
+      }),
+      matchedProductId: lookup.match.productId,
+    });
+  }
+
+  const handleBarcodeScanned = useBarcodeLookup(
+    { kind: 'products' },
+    applyBarcodeLookup,
+    (messageKey) => {
+      setScannedProduct(null);
+      setScanFeedback({ tone: 'error', message: t(messageKey) });
+    },
+  );
+
+  // Shown only when the resolved product is not already in the rendered list.
+  const scannedOutsideList =
+    scannedProduct && !items.some((item) => item.id === scannedProduct.id) ? scannedProduct : null;
+
+  useKeyboardWedge({
+    enabled: barcodeScannerEnabled && !scannerOpen,
+    onScan: handleBarcodeScanned,
+    onRejected: handleBarcodeRejected,
+  });
 
   const start = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const end = Math.min(page * pageSize, total);
@@ -120,14 +242,30 @@ export function ProductListClient({
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
-        <SearchInput
-          value={q}
-          onChange={setQ}
-          placeholder={t('products.searchPlaceholder')}
-          ariaLabel={t('products.searchPlaceholder')}
-          clearLabel={t('common.clearSearch')}
-          className="lg:col-span-2"
-        />
+        <div className="flex items-center gap-2 lg:col-span-2">
+          <SearchInput
+            value={q}
+            onChange={setQ}
+            placeholder={t('products.searchPlaceholder')}
+            ariaLabel={t('products.searchPlaceholder')}
+            clearLabel={t('common.clearSearch')}
+            className="flex-1"
+          />
+          {barcodeScannerEnabled ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setScannerOpen(true)}
+              data-testid="products-scan-barcode"
+              className="h-10 shrink-0"
+            >
+              <ScanBarcode className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">{t('barcode.scanButton')}</span>
+              <span className="sr-only sm:hidden">{t('barcode.scanButton')}</span>
+            </Button>
+          ) : null}
+        </div>
 
         <Select
           aria-label={t('products.category')}
@@ -176,6 +314,72 @@ export function ProductListClient({
           <option value="all">{t('common.all')}</option>
         </Select>
       </div>
+
+      {scanFeedback ? (
+        <Alert
+          variant={
+            scanFeedback.tone === 'error'
+              ? 'destructive'
+              : scanFeedback.tone === 'warning'
+                ? 'warning'
+                : 'success'
+          }
+          role={scanFeedback.tone === 'error' ? 'alert' : 'status'}
+          data-testid="products-scan-feedback"
+        >
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            <span>{scanFeedback.message}</span>
+            {scanFeedback.unknownBarcode ? (
+              <Button variant="outline" size="sm" asChild>
+                <Link
+                  href={
+                    scanFeedback.unknownSymbology
+                      ? `/products/new?barcode=${encodeURIComponent(scanFeedback.unknownBarcode)}&symbology=${encodeURIComponent(scanFeedback.unknownSymbology)}`
+                      : `/products/new?barcode=${encodeURIComponent(scanFeedback.unknownBarcode)}`
+                  }
+                >
+                  {t('barcode.createProductWithBarcode')}
+                </Link>
+              </Button>
+            ) : scanFeedback.matchedProductId ? (
+              <Button variant="outline" size="sm" asChild>
+                <Link href={`/products/${scanFeedback.matchedProductId}`}>
+                  {t('expiry.viewProduct')}
+                </Link>
+              </Button>
+            ) : null}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {scannedOutsideList ? (
+        <div
+          className="border-border bg-card flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm"
+          data-testid="products-scan-result-card"
+        >
+          <div className="min-w-0 space-y-0.5">
+            <p className="truncate font-medium">{scannedOutsideList.name}</p>
+            <p className="text-muted-foreground text-xs">{scannedOutsideList.sku}</p>
+            <p className="text-muted-foreground text-xs">
+              {t('barcode.scannedProductOutsideList')}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {renderStockBadge(scannedOutsideList)}
+            <Button variant="outline" size="sm" asChild>
+              <Link href={`/products/${scannedOutsideList.id}`}>{t('expiry.viewProduct')}</Link>
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {barcodeScannerEnabled ? (
+        <BarcodeScannerDialog
+          open={scannerOpen}
+          onOpenChange={setScannerOpen}
+          onScan={handleBarcodeScanned}
+        />
+      ) : null}
 
       {items.length === 0 ? (
         <EmptyState

@@ -76,6 +76,11 @@ export function mapServerError<T = never>(error: unknown): ActionResult<T> {
     if (msg.includes('reversal') || msg.includes('already been reversed')) {
       return actionErr('CONFLICT_DUPLICATE', 'errors.alreadyReversed');
     }
+    if (msg.includes('barcode identity conflicts')) {
+      return actionErr('CONFLICT_DUPLICATE', 'errors.barcodeIdentityConflict', {
+        fieldErrors: { barcode: ['errors.barcodeIdentityConflict'] },
+      });
+    }
     if (msg.includes('sku')) {
       return actionErr('CONFLICT_DUPLICATE', 'errors.duplicateSku', {
         fieldErrors: { sku: ['errors.duplicateSku'] },

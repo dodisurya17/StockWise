@@ -10,12 +10,14 @@ import {
   Package,
   Pencil,
   Plus,
+  ScanBarcode,
   SlidersHorizontal,
   Star,
   Trash2,
 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
+import { BarcodeScannerDialog } from '@/components/barcode/BarcodeScannerDialog';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { FormField } from '@/components/shared/FormField';
 import { StatCard } from '@/components/shared/StatCard';
@@ -44,12 +46,22 @@ import {
 import { createAndPostInventoryTransactionAction } from '@/lib/actions/inventory-transactions';
 import {
   addProductBarcodeAction,
+  classifyLegacyBarcodeAction,
   addProductConversionAction,
   deleteProductBarcodeAction,
   deleteProductConversionAction,
   setPrimaryBarcodeAction,
   setProductActiveAction,
 } from '@/lib/actions/products';
+import {
+  BARCODE_SYMBOLOGY_LABELS,
+  type StoredBarcodeSymbology,
+  type SupportedBarcodeFormat,
+  computeBarcodeCanonicalKey,
+  getAuthoritativeSymbology,
+  getIdentityCandidates,
+  validateBarcodeFormat,
+} from '@/lib/barcode/barcode-utils';
 import type { AppLocale } from '@/lib/constants/app';
 import { formatCurrency, formatDate, formatDateTime, formatNumber } from '@/lib/i18n/format';
 import { Link, useRouter } from '@/lib/i18n/navigation';
@@ -78,7 +90,13 @@ export interface ProductDetailProps {
     stockStatus: 'in_stock' | 'low_stock' | 'out_of_stock';
     hasOpeningStock: boolean;
   };
-  barcodes: { id: string; barcode: string; isPrimary: boolean }[];
+  barcodes: {
+    id: string;
+    barcode: string;
+    symbology?: StoredBarcodeSymbology;
+    canonicalKey?: string;
+    isPrimary: boolean;
+  }[];
   conversions: {
     id: string;
     fromUnitId: string;
@@ -107,6 +125,7 @@ export interface ProductDetailProps {
   currencyCode: string;
   timezone: string;
   highlightedBatchId?: string;
+  barcodeScannerEnabled?: boolean;
 }
 
 export function ProductDetailClient({
@@ -119,6 +138,7 @@ export function ProductDetailClient({
   currencyCode,
   timezone,
   highlightedBatchId,
+  barcodeScannerEnabled = false,
 }: ProductDetailProps) {
   const t = useTranslations();
   const locale = useLocale() as AppLocale;
@@ -126,10 +146,34 @@ export function ProductDetailClient({
 
   const [archiveOpen, setArchiveOpen] = React.useState(false);
   const [openingOpen, setOpeningOpen] = React.useState(false);
+  const [barcodeScannerOpen, setBarcodeScannerOpen] = React.useState(false);
   const [pending, setPending] = React.useState(false);
 
   // Barcode form
   const [newBarcode, setNewBarcode] = React.useState('');
+  const [newBarcodeSymbology, setNewBarcodeSymbology] = React.useState<'' | SupportedBarcodeFormat>(
+    '',
+  );
+
+  // Scanner-reported symbology is locked: the manual select never overrides it.
+  const [symbologyFromScanner, setSymbologyFromScanner] = React.useState(false);
+  const [classifyChoice, setClassifyChoice] = React.useState<
+    Record<string, '' | SupportedBarcodeFormat>
+  >({});
+
+  // Every symbology this payload could legitimately be; more than one requires an explicit choice.
+  const newBarcodeOptions = React.useMemo<SupportedBarcodeFormat[]>(() => {
+    if (!newBarcode.trim()) {
+      return [];
+    }
+    const validation = validateBarcodeFormat(newBarcode, { source: 'manual' });
+    if (!validation.valid || validation.aimIdentifier) {
+      return [];
+    }
+    return getIdentityCandidates(validation.normalized);
+  }, [newBarcode]);
+  const newBarcodeNeedsSymbology =
+    newBarcodeOptions.length > 1 && !(symbologyFromScanner && newBarcodeSymbology);
 
   // Conversion form
   const [fromUnitId, setFromUnitId] = React.useState(compatibleUnits[0]?.id ?? '');
@@ -161,19 +205,42 @@ export function ProductDetailClient({
   async function handleAddBarcode(event: React.FormEvent) {
     event.preventDefault();
     if (!newBarcode.trim()) return;
+    if (newBarcodeNeedsSymbology && !newBarcodeSymbology) {
+      toast.error(t('barcode.ambiguousSelectRequired'));
+      return;
+    }
     setPending(true);
     const res = await addProductBarcodeAction({
       productId: product.id,
       barcode: newBarcode.trim(),
+      symbology: newBarcodeSymbology || undefined,
       isPrimary: barcodes.length === 0,
     });
     setPending(false);
     if (!res.ok) {
-      toast.error(t(res.messageKey));
+      const barcodeErr = res.fieldErrors?.barcode?.[0];
+      toast.error(t(barcodeErr ?? res.messageKey));
       return;
     }
     setNewBarcode('');
+    setNewBarcodeSymbology('');
     toast.success(t('products.barcodeAdded'));
+    router.refresh();
+  }
+
+  async function handleClassifyBarcode(barcodeId: string) {
+    const symbology = classifyChoice[barcodeId];
+    if (!symbology) return;
+    setPending(true);
+    const res = await classifyLegacyBarcodeAction({ barcodeId, symbology });
+    setPending(false);
+    if (!res.ok) {
+      const fieldKey = res.fieldErrors?.symbology?.[0] ?? res.fieldErrors?.barcode?.[0];
+      toast.error(t(fieldKey ?? res.messageKey));
+      return;
+    }
+    setClassifyChoice((prev) => ({ ...prev, [barcodeId]: '' }));
+    toast.success(t(res.messageKey ?? 'products.updatedToast'));
     router.refresh();
   }
 
@@ -409,18 +476,102 @@ export function ProductDetailClient({
             <CardTitle className="text-base">{t('products.barcodesTitle')}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <form onSubmit={handleAddBarcode} className="flex gap-2">
-              <Input
-                value={newBarcode}
-                onChange={(e) => setNewBarcode(e.target.value)}
-                placeholder={t('products.barcodePlaceholder')}
-                aria-label={t('products.addBarcode')}
-                disabled={pending}
-              />
-              <Button type="submit" size="sm" disabled={pending || !newBarcode.trim()}>
-                {t('common.create')}
-              </Button>
+            <form onSubmit={handleAddBarcode} className="space-y-2">
+              <div className="flex flex-wrap gap-2">
+                <Input
+                  value={newBarcode}
+                  onChange={(e) => {
+                    setNewBarcode(e.target.value);
+                    setNewBarcodeSymbology('');
+                    setSymbologyFromScanner(false);
+                  }}
+                  placeholder={t('products.barcodePlaceholder')}
+                  aria-label={t('products.addBarcode')}
+                  disabled={pending}
+                  className="min-w-0 flex-1"
+                />
+                {barcodeScannerEnabled ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={pending}
+                    onClick={() => setBarcodeScannerOpen(true)}
+                    data-testid="product-detail-scan-barcode"
+                    className="h-10 shrink-0"
+                  >
+                    <ScanBarcode className="h-4 w-4" aria-hidden="true" />
+                    <span className="hidden sm:inline">{t('barcode.scanButton')}</span>
+                    <span className="sr-only sm:hidden">{t('barcode.scanButton')}</span>
+                  </Button>
+                ) : null}
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={
+                    pending ||
+                    !newBarcode.trim() ||
+                    (newBarcodeNeedsSymbology && !newBarcodeSymbology)
+                  }
+                >
+                  {t('common.create')}
+                </Button>
+              </div>
+              {newBarcodeNeedsSymbology ? (
+                <Select
+                  data-testid="product-detail-barcode-symbology"
+                  aria-label={t('barcode.ambiguousFormatLabel')}
+                  value={newBarcodeSymbology}
+                  onChange={(e) =>
+                    setNewBarcodeSymbology(e.target.value as '' | SupportedBarcodeFormat)
+                  }
+                  disabled={pending}
+                  required
+                >
+                  <option value="">{t('barcode.ambiguousFormatPlaceholder')}</option>
+                  {newBarcodeOptions.map((fmt) => (
+                    <option key={fmt} value={fmt}>
+                      {BARCODE_SYMBOLOGY_LABELS[fmt]}
+                    </option>
+                  ))}
+                </Select>
+              ) : null}
             </form>
+            {barcodeScannerEnabled ? (
+              <BarcodeScannerDialog
+                open={barcodeScannerOpen}
+                onOpenChange={setBarcodeScannerOpen}
+                requireSymbologyChoice
+                onScan={(code, metadata) => {
+                  const scannedFormat = getAuthoritativeSymbology(metadata);
+                  const scannedCanonical =
+                    metadata?.canonicalKey ??
+                    (scannedFormat ? computeBarcodeCanonicalKey(code, scannedFormat) : null);
+
+                  const isAlreadyAssigned = barcodes.some((bc) => {
+                    if (scannedCanonical && bc.canonicalKey) {
+                      return bc.canonicalKey === scannedCanonical;
+                    }
+                    if (scannedFormat && bc.symbology && bc.symbology !== 'UNKNOWN') {
+                      const existingCanonical = computeBarcodeCanonicalKey(
+                        bc.barcode,
+                        bc.symbology,
+                      );
+                      return existingCanonical === scannedCanonical;
+                    }
+                    return bc.barcode === code;
+                  });
+
+                  if (isAlreadyAssigned) {
+                    toast.error(t('barcode.alreadyAssignedToProduct', { barcode: code }));
+                    return;
+                  }
+                  setNewBarcode(code);
+                  setNewBarcodeSymbology(scannedFormat ?? '');
+                  setSymbologyFromScanner(scannedFormat !== null);
+                }}
+              />
+            ) : null}
 
             {barcodes.length === 0 ? (
               <p className="text-muted-foreground text-sm">{t('common.none')}</p>
@@ -431,13 +582,56 @@ export function ProductDetailClient({
                     key={bc.id}
                     className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
                   >
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono">{bc.barcode}</span>
+                      {bc.symbology && bc.symbology !== 'UNKNOWN' ? (
+                        <Badge variant="outline" data-testid="barcode-symbology-badge">
+                          {BARCODE_SYMBOLOGY_LABELS[bc.symbology]}
+                        </Badge>
+                      ) : (
+                        <Badge variant="warning" data-testid="barcode-symbology-unknown">
+                          {t('barcode.symbologyUnknown')}
+                        </Badge>
+                      )}
                       {bc.isPrimary ? (
                         <Badge variant="info">{t('products.primaryBadge')}</Badge>
                       ) : null}
                     </div>
                     <div className="flex items-center gap-1">
+                      {!bc.symbology || bc.symbology === 'UNKNOWN' ? (
+                        <>
+                          <Select
+                            data-testid={`barcode-classify-select-${bc.id}`}
+                            aria-label={`${t('barcode.classifyLegacyLabel')}: ${bc.barcode}`}
+                            value={classifyChoice[bc.id] ?? ''}
+                            onChange={(e) =>
+                              setClassifyChoice((prev) => ({
+                                ...prev,
+                                [bc.id]: e.target.value as '' | SupportedBarcodeFormat,
+                              }))
+                            }
+                            disabled={pending}
+                            className="h-8 w-auto text-xs"
+                          >
+                            <option value="">{t('barcode.ambiguousFormatPlaceholder')}</option>
+                            {getIdentityCandidates(bc.barcode).map((fmt) => (
+                              <option key={fmt} value={fmt}>
+                                {BARCODE_SYMBOLOGY_LABELS[fmt]}
+                              </option>
+                            ))}
+                          </Select>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={pending || !classifyChoice[bc.id]}
+                            onClick={() => void handleClassifyBarcode(bc.id)}
+                            data-testid={`barcode-classify-apply-${bc.id}`}
+                          >
+                            {t('barcode.classifyLegacyAction')}
+                          </Button>
+                        </>
+                      ) : null}
                       {!bc.isPrimary ? (
                         <Button
                           type="button"

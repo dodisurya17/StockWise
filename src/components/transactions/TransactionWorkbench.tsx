@@ -1,9 +1,10 @@
 'use client';
 
 import * as React from 'react';
-import { CheckCircle2, Info, Loader2, Plus, Trash2 } from 'lucide-react';
+import { CheckCircle2, Info, Loader2, Plus, ScanBarcode, Trash2 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
+import { BarcodeScannerDialog } from '@/components/barcode/BarcodeScannerDialog';
 import { FormField } from '@/components/shared/FormField';
 import { ProductCombobox, type ProductOption } from '@/components/shared/ProductCombobox';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -17,6 +18,13 @@ import {
   type PostedTransactionRpcResult,
   createAndPostInventoryTransactionAction,
 } from '@/lib/actions/inventory-transactions';
+import {
+  type BarcodeLookupResponse,
+  type BarcodeValidationResult,
+  getBarcodeReasonMessageKey,
+} from '@/lib/barcode/barcode-utils';
+import { useBarcodeLookup } from '@/lib/barcode/use-barcode-lookup';
+import { useKeyboardWedge } from '@/lib/barcode/use-keyboard-wedge';
 import type { AppLocale } from '@/lib/constants/app';
 import { formatCurrency, formatDate, formatNumber } from '@/lib/i18n/format';
 import { Link, useRouter } from '@/lib/i18n/navigation';
@@ -32,7 +40,10 @@ import {
   multiplyScaled,
   parseScaledDecimal,
 } from '@/lib/inventory/decimal';
-import type { TransactionFormBootstrap } from '@/lib/queries/transaction-form-data';
+import type {
+  TransactionFormBootstrap,
+  TransactionProductData,
+} from '@/lib/queries/transaction-form-data';
 
 const ADJUSTMENT_REASON_CODES = ['correction', 'damaged', 'found', 'shrinkage', 'other'] as const;
 
@@ -113,18 +124,34 @@ export function TransactionWorkbench({ mode, bootstrap, initialDraft }: Transact
       },
     ];
   });
+  // Mirrors `lines` synchronously so a scan resolved after an `await` builds on the latest draft.
+  const linesRef = React.useRef(lines);
+  React.useEffect(() => {
+    linesRef.current = lines;
+  }, [lines]);
   const [pending, setPending] = React.useState(false);
   const [serverError, setServerError] = React.useState<string | null>(null);
   const [postedResult, setPostedResult] = React.useState<PostedTransactionRpcResult | null>(null);
+  const [scannerOpen, setScannerOpen] = React.useState(false);
+  const [scanFeedback, setScanFeedback] = React.useState<{
+    tone: 'success' | 'warning' | 'error';
+    message: string;
+  } | null>(null);
+  const qtyInputRefs = React.useRef<Record<string, HTMLInputElement | null>>({});
+  const batchSelectRefs = React.useRef<Record<string, HTMLSelectElement | null>>({});
 
-  const productById = React.useMemo(
-    () => new Map(bootstrap.products.map((p) => [p.id, p])),
-    [bootstrap.products],
-  );
+  // Products a scan resolved on the server that the (size-limited) pre-loaded list did not contain.
+  const [scannedProducts, setScannedProducts] = React.useState<TransactionProductData[]>([]);
+  const products = React.useMemo(() => {
+    const known = new Set(bootstrap.products.map((p) => p.id));
+    return [...bootstrap.products, ...scannedProducts.filter((p) => !known.has(p.id))];
+  }, [bootstrap.products, scannedProducts]);
+
+  const productById = React.useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
   const productOptions: ProductOption[] = React.useMemo(
     () =>
-      bootstrap.products.map((p) => ({
+      products.map((p) => ({
         id: p.id,
         sku: p.sku,
         name: p.name,
@@ -136,7 +163,7 @@ export function TransactionWorkbench({ mode, bootstrap, initialDraft }: Transact
         tracksExpiry: p.tracksExpiry,
         isActive: p.isActive,
       })),
-    [bootstrap.products, locale],
+    [products, locale],
   );
 
   function updateLine(rowId: string, patch: Partial<LineItemDraft>) {
@@ -146,6 +173,10 @@ export function TransactionWorkbench({ mode, bootstrap, initialDraft }: Transact
 
   function handleSelectProduct(rowId: string, productId: string) {
     const product = productById.get(productId);
+    const autoBatchId =
+      mode === 'adjustment' && product?.tracksExpiry && product.batches.length === 1
+        ? (product.batches[0]?.batchId ?? '')
+        : '';
     updateLine(rowId, {
       productId,
       enteredUnitId: product?.baseUnitId ?? '',
@@ -158,11 +189,228 @@ export function TransactionWorkbench({ mode, bootstrap, initialDraft }: Transact
               ? (product?.averageUnitCost ?? '')
               : (product?.purchasePrice ?? '0')
             : '',
-      batchId: mode === 'adjustment' ? (product?.batches[0]?.batchId ?? '') : '',
+      batchId: autoBatchId,
       batchNumber: '',
       expiryDate: '',
     });
   }
+
+  function handleBarcodeRejected(validation: BarcodeValidationResult) {
+    setScanFeedback({
+      tone: 'error',
+      message: t(getBarcodeReasonMessageKey(validation.reason), {
+        identifier: validation.aimIdentifier ?? '',
+      }),
+    });
+  }
+
+  function applyBarcodeLookup(lookup: BarcodeLookupResponse) {
+    const lines = linesRef.current;
+    if (lookup.status === 'invalid') {
+      setScanFeedback({
+        tone: 'error',
+        message: t(getBarcodeReasonMessageKey(lookup.reason), {
+          identifier: lookup.aimIdentifier ?? '',
+        }),
+      });
+      return;
+    }
+    if (lookup.status === 'ambiguous') {
+      setScanFeedback({
+        tone: 'warning',
+        message: t('barcode.ambiguousScanPrompt', {
+          barcode: lookup.normalized,
+          count: lookup.matches.length,
+        }),
+      });
+      return;
+    }
+    if (lookup.status === 'not_found') {
+      setScanFeedback({
+        tone: 'warning',
+        message: t('barcode.notFound', { barcode: lookup.normalized }),
+      });
+      return;
+    }
+    if (lookup.status === 'duplicate') {
+      setScanFeedback({
+        tone: 'warning',
+        message: t('barcode.duplicateMatches', {
+          barcode: lookup.normalized,
+          count: lookup.matches.length,
+        }),
+      });
+      return;
+    }
+
+    // PostgreSQL resolved this product; the server returned its detail by id. It is never searched
+    // for again in the (size-limited) pre-loaded product list.
+    const details = lookup.details?.kind === 'transaction' ? lookup.details : null;
+    const product = details?.product ?? null;
+    if (!product) {
+      const { name, sku } = lookup.match;
+      setScanFeedback(
+        details?.unavailable === 'archived'
+          ? {
+              tone: 'error',
+              message:
+                mode === 'stock_in'
+                  ? t('barcode.archivedBlockedOnStockIn', { name, sku })
+                  : t('barcode.archivedNoStock', { name, sku }),
+            }
+          : { tone: 'warning', message: t('barcode.notFound', { barcode: lookup.normalized }) },
+      );
+      return;
+    }
+    setScannedProducts((prev) =>
+      prev.some((p) => p.id === product.id)
+        ? prev.map((p) => (p.id === product.id ? product : p))
+        : [...prev, product],
+    );
+
+    if (mode === 'stock_in' && !product.isActive) {
+      setScanFeedback({
+        tone: 'error',
+        message: t('barcode.archivedBlockedOnStockIn', { name: product.name, sku: product.sku }),
+      });
+      return;
+    }
+
+    if (mode === 'stock_out' && reasonCode === 'expired' && !product.tracksExpiry) {
+      setScanFeedback({
+        tone: 'error',
+        message: t('errors.expiredDisposalProductNotTracked'),
+      });
+      return;
+    }
+
+    const requiresManualBatchSelection =
+      (mode === 'stock_out' && reasonCode === 'expired' && product.tracksExpiry) ||
+      (mode === 'adjustment' && product.tracksExpiry && product.batches.length > 1);
+
+    // Repeated scan of a product already present in the draft:
+    // Focus the existing row instead of creating duplicate rows or silently incrementing quantity.
+    const existingIdx = lines.findIndex((l) => l.productId === product.id);
+    if (existingIdx !== -1) {
+      const existingLine = lines[existingIdx];
+      if (existingLine) {
+        const batchEl = batchSelectRefs.current[existingLine.rowId];
+        const qtyEl = qtyInputRefs.current[existingLine.rowId];
+        const focusTarget =
+          requiresManualBatchSelection && !existingLine.batchId && batchEl ? batchEl : qtyEl;
+        if (focusTarget) {
+          focusTarget.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+          focusTarget.focus();
+        }
+      }
+
+      if (mode === 'stock_out' && reasonCode === 'expired' && product.tracksExpiry) {
+        setScanFeedback({
+          tone: 'warning',
+          message: t('barcode.selectExpiredBatchPrompt', { name: product.name, sku: product.sku }),
+        });
+      } else if (mode === 'adjustment' && product.tracksExpiry && product.batches.length > 1) {
+        setScanFeedback({
+          tone: 'warning',
+          message: t('barcode.selectBatchPrompt', {
+            name: product.name,
+            sku: product.sku,
+            count: product.batches.length,
+          }),
+        });
+      } else {
+        setScanFeedback({
+          tone: 'success',
+          message: t('barcode.focusedExistingRow', {
+            name: product.name,
+            sku: product.sku,
+            row: existingIdx + 1,
+          }),
+        });
+      }
+      return;
+    }
+
+    const defaultCostValue =
+      mode === 'stock_in'
+        ? product.purchasePrice
+        : mode === 'adjustment'
+          ? Number(product.averageUnitCost) > 0
+            ? product.averageUnitCost
+            : product.purchasePrice
+          : '';
+
+    const defaultBatchId =
+      mode === 'adjustment' && product.tracksExpiry && product.batches.length === 1
+        ? (product.batches[0]?.batchId ?? '')
+        : '';
+
+    const emptyIdx = lines.findIndex((l) => !l.productId);
+    const targetRowId =
+      emptyIdx !== -1 && lines[emptyIdx] ? lines[emptyIdx].rowId : crypto.randomUUID();
+
+    const populatedLine: LineItemDraft = {
+      ...(emptyIdx !== -1 && lines[emptyIdx]
+        ? lines[emptyIdx]
+        : { ...createEmptyLine(defaultDirection), rowId: targetRowId }),
+      productId: product.id,
+      enteredUnitId: product.baseUnitId,
+      enteredQuantity: requiresManualBatchSelection ? '' : '1',
+      costInputMode: 'base',
+      costInputValue: defaultCostValue,
+      batchId: defaultBatchId,
+      batchNumber: '',
+      expiryDate: '',
+    };
+
+    const nextLines =
+      emptyIdx !== -1
+        ? lines.map((line, idx) => (idx === emptyIdx ? populatedLine : line))
+        : [...lines, populatedLine];
+    linesRef.current = nextLines;
+    setLines(nextLines);
+
+    setIdempotencyKey(crypto.randomUUID());
+
+    // Only prompt for manual batch selection in workflows where a manual batch selector exists
+    if (mode === 'stock_out' && reasonCode === 'expired' && product.tracksExpiry) {
+      setScanFeedback({
+        tone: 'warning',
+        message: t('barcode.selectExpiredBatchPrompt', { name: product.name, sku: product.sku }),
+      });
+    } else if (mode === 'adjustment' && product.tracksExpiry && product.batches.length > 1) {
+      setScanFeedback({
+        tone: 'warning',
+        message: t('barcode.selectBatchPrompt', {
+          name: product.name,
+          sku: product.sku,
+          count: product.batches.length,
+        }),
+      });
+    } else if (mode === 'stock_out' && reasonCode !== 'expired' && product.tracksExpiry) {
+      setScanFeedback({
+        tone: 'success',
+        message: t('barcode.matchedProductFefo', { name: product.name, sku: product.sku }),
+      });
+    } else {
+      setScanFeedback({
+        tone: 'success',
+        message: t('barcode.matchedProduct', { name: product.name, sku: product.sku }),
+      });
+    }
+  }
+
+  const handleBarcodeScanned = useBarcodeLookup(
+    { kind: 'transaction', mode },
+    applyBarcodeLookup,
+    (messageKey) => setScanFeedback({ tone: 'error', message: t(messageKey) }),
+  );
+
+  useKeyboardWedge({
+    enabled: Boolean(bootstrap.barcodeScannerEnabled) && !scannerOpen && !pending,
+    onScan: handleBarcodeScanned,
+    onRejected: handleBarcodeRejected,
+  });
 
   function computeLinePreview(line: LineItemDraft) {
     const product = productById.get(line.productId);
@@ -597,23 +845,53 @@ export function TransactionWorkbench({ mode, bootstrap, initialDraft }: Transact
         </Card>
 
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-2">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
             <CardTitle className="text-base">{t('transactions.lineItems')}</CardTitle>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={pending}
-              onClick={() => {
-                setLines((prev) => [...prev, createEmptyLine(defaultDirection)]);
-                setIdempotencyKey(crypto.randomUUID());
-              }}
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>{t('common.addRow')}</span>
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {bootstrap.barcodeScannerEnabled ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={pending}
+                  onClick={() => setScannerOpen(true)}
+                  data-testid="transaction-scan-barcode"
+                >
+                  <ScanBarcode className="h-4 w-4" aria-hidden="true" />
+                  <span>{t('barcode.scanButton')}</span>
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={pending}
+                onClick={() => {
+                  setLines((prev) => [...prev, createEmptyLine(defaultDirection)]);
+                  setIdempotencyKey(crypto.randomUUID());
+                }}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>{t('common.addRow')}</span>
+              </Button>
+            </div>
           </CardHeader>
           <CardContent className="space-y-4">
+            {scanFeedback ? (
+              <Alert
+                variant={
+                  scanFeedback.tone === 'error'
+                    ? 'destructive'
+                    : scanFeedback.tone === 'warning'
+                      ? 'warning'
+                      : 'success'
+                }
+                role={scanFeedback.tone === 'error' ? 'alert' : 'status'}
+                data-testid="transaction-scan-feedback"
+              >
+                <AlertDescription>{scanFeedback.message}</AlertDescription>
+              </Alert>
+            ) : null}
             {lines.map((line, index) => {
               const product = productById.get(line.productId);
               const preview = computeLinePreview(line);
@@ -710,6 +988,9 @@ export function TransactionWorkbench({ mode, bootstrap, initialDraft }: Transact
                         error={preview?.conversionError ?? undefined}
                       >
                         <Input
+                          ref={(el) => {
+                            qtyInputRefs.current[line.rowId] = el;
+                          }}
                           id={`line-qty-${line.rowId}`}
                           type="number"
                           min="0.0001"
@@ -889,6 +1170,9 @@ export function TransactionWorkbench({ mode, bootstrap, initialDraft }: Transact
                             required
                           >
                             <Select
+                              ref={(el) => {
+                                batchSelectRefs.current[line.rowId] = el;
+                              }}
                               id={`line-disposal-batch-${line.rowId}`}
                               data-testid="expired-disposal-batch-select"
                               value={line.batchId}
@@ -925,6 +1209,9 @@ export function TransactionWorkbench({ mode, bootstrap, initialDraft }: Transact
                       required
                     >
                       <Select
+                        ref={(el) => {
+                          batchSelectRefs.current[line.rowId] = el;
+                        }}
                         id={`line-batch-sel-${line.rowId}`}
                         value={line.batchId}
                         onChange={(e) => updateLine(line.rowId, { batchId: e.target.value })}
@@ -1052,6 +1339,14 @@ export function TransactionWorkbench({ mode, bootstrap, initialDraft }: Transact
           </Button>
         </div>
       </form>
+
+      {bootstrap.barcodeScannerEnabled ? (
+        <BarcodeScannerDialog
+          open={scannerOpen}
+          onOpenChange={setScannerOpen}
+          onScan={handleBarcodeScanned}
+        />
+      ) : null}
     </div>
   );
 }

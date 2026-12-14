@@ -1,9 +1,10 @@
 'use client';
 
 import * as React from 'react';
-import { Loader2, Wand2 } from 'lucide-react';
+import { Loader2, ScanBarcode, Wand2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
+import { BarcodeScannerDialog } from '@/components/barcode/BarcodeScannerDialog';
 import { FileUpload } from '@/components/shared/FileUpload';
 import { FormField } from '@/components/shared/FormField';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -15,6 +16,13 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { createProductAction, updateProductAction } from '@/lib/actions/products';
+import {
+  BARCODE_SYMBOLOGY_LABELS,
+  type SupportedBarcodeFormat,
+  getAuthoritativeSymbology,
+  getIdentityCandidates,
+  validateBarcodeFormat,
+} from '@/lib/barcode/barcode-utils';
 import { Link, useRouter } from '@/lib/i18n/navigation';
 import { generateCandidateSku } from '@/lib/validations/master-data';
 
@@ -23,6 +31,7 @@ export interface ProductFormProps {
   productId?: string;
   hasHistory?: boolean;
   expiryFeatureEnabled: boolean;
+  barcodeScannerEnabled?: boolean;
   categories: { id: string; name: string }[];
   units: { id: string; name: string; symbol: string }[];
   defaultValues: {
@@ -36,6 +45,7 @@ export interface ProductFormProps {
     minStockLevel: string;
     tracksExpiry: boolean;
     primaryBarcode: string;
+    primaryBarcodeSymbology?: SupportedBarcodeFormat | '';
     imageUrl: string | null;
   };
 }
@@ -45,6 +55,7 @@ export function ProductForm({
   productId,
   hasHistory = false,
   expiryFeatureEnabled,
+  barcodeScannerEnabled = false,
   categories,
   units,
   defaultValues,
@@ -62,12 +73,38 @@ export function ProductForm({
   const [minStockLevel, setMinStockLevel] = React.useState(defaultValues.minStockLevel);
   const [tracksExpiry, setTracksExpiry] = React.useState(defaultValues.tracksExpiry);
   const [primaryBarcode, setPrimaryBarcode] = React.useState(defaultValues.primaryBarcode);
+  const [primaryBarcodeSymbology, setPrimaryBarcodeSymbology] = React.useState<
+    '' | SupportedBarcodeFormat
+  >(defaultValues.primaryBarcodeSymbology ?? '');
   const [imageFile, setImageFile] = React.useState<File | null>(null);
   const [removeImage, setRemoveImage] = React.useState(false);
 
   const [pending, setPending] = React.useState(false);
+  const [scannerOpen, setScannerOpen] = React.useState(false);
   const [serverError, setServerError] = React.useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
+
+  // True when the symbology came from a scanner (camera decoder / AIM prefix / dialog choice),
+  // so the manual select can never silently override it. Cleared as soon as the text is edited.
+  const [symbologyFromScanner, setSymbologyFromScanner] = React.useState(
+    // A symbology pre-filled from a scan's "create product" link was reported by the scanner.
+    Boolean(defaultValues.primaryBarcodeSymbology),
+  );
+
+  // Symbologies this payload could legitimately be. More than one means the user must choose;
+  // a numeric Code 128 is never silently converted into an EAN/UPC identity.
+  const primaryBarcodeOptions = React.useMemo<SupportedBarcodeFormat[]>(() => {
+    if (!primaryBarcode.trim()) {
+      return [];
+    }
+    const validation = validateBarcodeFormat(primaryBarcode, { source: 'manual' });
+    if (!validation.valid || validation.aimIdentifier) {
+      return [];
+    }
+    return getIdentityCandidates(validation.normalized);
+  }, [primaryBarcode]);
+  const primaryBarcodeNeedsSymbology =
+    primaryBarcodeOptions.length > 1 && !(symbologyFromScanner && primaryBarcodeSymbology);
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -86,6 +123,7 @@ export function ProductForm({
     fd.set('minStockLevel', minStockLevel || '0');
     fd.set('tracksExpiry', String(tracksExpiry));
     fd.set('primaryBarcode', primaryBarcode);
+    fd.set('primaryBarcodeSymbology', primaryBarcodeSymbology);
     fd.set('removeImage', String(removeImage));
     if (imageFile) {
       fd.set('image', imageFile);
@@ -224,14 +262,83 @@ export function ProductForm({
               label={t('products.primaryBarcode')}
               error={fieldErrors.primaryBarcode ?? fieldErrors.barcode}
             >
-              <Input
-                id="prod-barcode"
-                value={primaryBarcode}
-                onChange={(e) => setPrimaryBarcode(e.target.value)}
-                placeholder={t('products.barcodePlaceholder')}
-                aria-invalid={Boolean(fieldErrors.primaryBarcode || fieldErrors.barcode)}
-                disabled={pending}
-              />
+              <div className="flex gap-2">
+                <Input
+                  id="prod-barcode"
+                  value={primaryBarcode}
+                  onChange={(e) => {
+                    setPrimaryBarcode(e.target.value);
+                    setPrimaryBarcodeSymbology('');
+                    setSymbologyFromScanner(false);
+                  }}
+                  placeholder={t('products.barcodePlaceholder')}
+                  aria-invalid={Boolean(fieldErrors.primaryBarcode || fieldErrors.barcode)}
+                  disabled={pending}
+                  className="flex-1"
+                />
+                {barcodeScannerEnabled ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setScannerOpen(true)}
+                    disabled={pending}
+                    data-testid="product-form-scan-barcode"
+                    className="h-10 shrink-0"
+                  >
+                    <ScanBarcode className="h-4 w-4" aria-hidden="true" />
+                    <span className="hidden sm:inline">{t('barcode.scanButton')}</span>
+                    <span className="sr-only sm:hidden">{t('barcode.scanButton')}</span>
+                  </Button>
+                ) : null}
+              </div>
+              {primaryBarcodeNeedsSymbology ? (
+                <div className="mt-2 space-y-1.5" data-testid="product-form-barcode-symbology-box">
+                  <Select
+                    id="prod-barcode-symbology"
+                    data-testid="product-form-barcode-symbology"
+                    aria-label={t('barcode.ambiguousFormatLabel')}
+                    value={primaryBarcodeSymbology}
+                    onChange={(e) =>
+                      setPrimaryBarcodeSymbology(e.target.value as '' | SupportedBarcodeFormat)
+                    }
+                    disabled={pending}
+                    required
+                  >
+                    <option value="">{t('barcode.ambiguousFormatPlaceholder')}</option>
+                    {primaryBarcodeOptions.map((fmt) => (
+                      <option key={fmt} value={fmt}>
+                        {BARCODE_SYMBOLOGY_LABELS[fmt]}
+                      </option>
+                    ))}
+                  </Select>
+                  <p className="text-muted-foreground text-xs">
+                    {t('barcode.persistChoiceNotice')}
+                  </p>
+                </div>
+              ) : primaryBarcodeSymbology ? (
+                <p
+                  className="text-muted-foreground mt-1 text-xs"
+                  data-testid="product-form-barcode-detected"
+                >
+                  {t('barcode.detectedFormatLabel', {
+                    format: BARCODE_SYMBOLOGY_LABELS[primaryBarcodeSymbology],
+                  })}
+                </p>
+              ) : null}
+              {barcodeScannerEnabled ? (
+                <BarcodeScannerDialog
+                  open={scannerOpen}
+                  onOpenChange={setScannerOpen}
+                  requireSymbologyChoice
+                  onScan={(code, metadata) => {
+                    setPrimaryBarcode(code);
+                    const scannerSymbology = getAuthoritativeSymbology(metadata) ?? '';
+                    setPrimaryBarcodeSymbology(scannerSymbology);
+                    setSymbologyFromScanner(scannerSymbology !== '');
+                  }}
+                />
+              ) : null}
             </FormField>
           ) : null}
 

@@ -1,5 +1,8 @@
 import { z } from 'zod';
+import { SUPPORTED_BARCODE_FORMATS } from '@/lib/barcode/barcode-utils';
 import { uuidSchema } from '@/lib/validations/common';
+
+export const barcodeSymbologySchema = z.enum(SUPPORTED_BARCODE_FORMATS);
 
 const nonNegativeDecimalSchema = z
   .union([z.string().trim(), z.number()])
@@ -38,12 +41,14 @@ export const productFormSchema = z.object({
   sellingPrice: nonNegativeDecimalSchema,
   minStockLevel: nonNegativeDecimalSchema,
   tracksExpiry: z.boolean(),
-  primaryBarcode: z.string().trim().max(100).optional().or(z.literal('')),
+  primaryBarcode: z.string().trim().max(128).optional().or(z.literal('')),
+  primaryBarcodeSymbology: barcodeSymbologySchema.optional().or(z.literal('')),
 });
 
 export const productBarcodeSchema = z.object({
   productId: uuidSchema,
-  barcode: z.string().trim().min(1, 'validation.required').max(100),
+  barcode: z.string().trim().min(1, 'validation.required').max(128),
+  symbology: barcodeSymbologySchema.optional().or(z.literal('')),
   isPrimary: z.boolean().default(false),
 });
 
@@ -63,6 +68,12 @@ export function generateCandidateSku(productName = ''): string {
   return `${prefix}-${rand}`;
 }
 
+export const classifyBarcodeSchema = z.object({
+  barcodeId: uuidSchema,
+  symbology: barcodeSymbologySchema,
+});
+
+export type ClassifyBarcodeInput = z.infer<typeof classifyBarcodeSchema>;
 export type CategoryFormInput = z.infer<typeof categoryFormSchema>;
 export type SupplierFormInput = z.infer<typeof supplierFormSchema>;
 export type ProductFormInput = z.infer<typeof productFormSchema>;

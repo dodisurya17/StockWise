@@ -145,6 +145,7 @@ export default async function ProductsPage({
         page={page}
         pageSize={PAGE_SIZE}
         currencyCode={context.settings.currencyCode}
+        barcodeScannerEnabled={context.enabledFeatures.barcode_scanner}
         initialFilters={{
           q: sp.q ?? '',
           category: categoryFilter,
