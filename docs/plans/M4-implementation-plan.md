@@ -849,5 +849,29 @@ Measured on local **PostgreSQL 17.12** (`supabase_db_StockWise` Docker container
 
 ### 11.4 Carry-forward for 4C / 4D
 
-- **Phase 4C (Products Import):** Replace the fail-closed `products` branch inside `rpc_finalize_import_validation` and `rpc_commit_import_chunk` using a forward-only migration (`20261214000110_...`), reusing `private.resolve_active_unit_strict`, `IMPORT_PRODUCT_NAME_MAX_LENGTH = 180`, Phase 3 barcode canonical trigger/symbology rules, `created_product_id` traceability, and the existing lease/chunk/immutability contracts.
+- **Phase 4C (Products Import):** Implemented below in §12 (`20261214000110_products_import_workers.sql`).
 - **Phase 4D (Opening Stock Import):** Replace the fail-closed `opening_stock` branch inside `rpc_finalize_import_validation` and `rpc_commit_import_chunk`, grouping rows by `target_product_id` (max `100` batch rows/product), sorting deterministically, deriving keys via `private.opening_stock_group_idempotency_key`, invoking `public.rpc_create_and_post_inventory_transaction`, and linking `created_transaction_id` on all batch rows in the group.
+
+---
+
+## 12. Module 3 (Import & Export) - Phase 4C Products Import Record
+
+> Added at the Phase 4C checkpoint. Next free migration after `20261214000110` is `20261214000120_...`; next free pgTAP suite number is `16`.
+
+### 12.1 Delivered Capabilities & Invariants
+
+1. **Forward-Only Migration (`supabase/migrations/20261214000110_products_import_workers.sql`):**
+   - Wires `import_type = 'products'` inside `public.rpc_finalize_import_validation` and `public.rpc_commit_import_chunk` while keeping `import_type = 'opening_stock'` fail-closed (`0A000`, `stockwise_code=IMPORT_WORKER_NOT_READY`) until Phase 4D.
+   - Preserves strict least-privilege grants (`authenticated` ONLY; zero `PUBLIC`, `anon`, `service_role`), `SECURITY DEFINER`, `SET search_path = ''`, and global lock ordering (`Maintenance Gate -> Feature Flag FOR SHARE -> Import Job FOR UPDATE -> Staging Rows FOR UPDATE -> Domain Locks`).
+   - Enforces all product import rules server-side: `product_name` 1..180 chars (matching `productFormSchema`), trimmed case-insensitive unique `sku` (1..64 chars), active category & strict independent unit code/name resolution (never silently creates categories or units), authoritative PostgreSQL `NUMERIC(18,4)` parsing, strict boolean `tracks_expiry`, spreadsheet formula/error rejection, Phase 3 barcode canonical identity (`private.compute_barcode_canonical_key` + legacy untyped alias guard; blank symbology -> `'UNKNOWN'`, never inferred; primary + optional `;`-delimited `secondary_barcodes`), deterministic `row_number ASC` duplicate handling (`reject` vs `skip`, never overwriting existing products), atomic per-product savepoint commit with `created_product_id` provenance, and **zero stock movement or inventory balance mutations**.
+2. **Parser, Authenticated Browser Upload & Route Handlers:**
+   - `src/lib/import-export/products-parser.ts`: lazy-loaded isomorphic CSV (`papaparse`, `delimiter: ','`) and XLSX (`read-excel-file/universal`, `trim: false`, `parseNumber: (raw) => raw` — zero JS float coercion) parser + bounded chunk splitter (`<= 500` rows, `< 1 MB` JSON).
+   - `src/lib/import-export/browser-upload.ts`: Owner JWT direct upload (`<= 6 MB` standard `upsert: false`, `> 6 MB..10 MB` authenticated TUS resumable POST/PATCH; zero signed URLs).
+   - 5 new Owner-only `Cache-Control: no-store` Route Handlers: `POST /api/imports/[jobId]/stage`, `/validate`, `/start`, `/commit`, `/cancel`.
+3. **UI & Bilingual Localization:**
+   - `ImportExportWorkspace.tsx`: full end-to-end Products Import workflow (duplicate policy selector, upload & server verify progress, server-confirmed validation preview with valid/duplicate/error counts & filters, bounded commit with lease reuse on safe retry, cancel support, maintenance lock, and immediate `ImportHistoryPanel` refresh) with 100% ID/EN localization parity.
+4. **Tests:**
+   - pgTAP Suite 15 (`supabase/tests/15_products_import_workers.test.sql`, 52 assertions)
+   - Unit tests (`tests/unit/m4-phase4c-products-import.test.tsx`)
+   - Live local integration tests (`tests/integration/phase4c-products-import.test.ts`)
+   - Desktop + 360px mobile E2E tests (`tests/e2e/m4-phase4c-products-import.spec.ts`)

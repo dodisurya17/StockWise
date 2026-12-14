@@ -323,7 +323,7 @@ CREATE TEMP TABLE _t_state (
 
 WITH created AS (
   SELECT public.rpc_create_import_job(
-    'products', 'csv', 'products.csv', 1024, 'reject',
+    'opening_stock', 'csv', 'opening.csv', 1024, 'reject',
     'a1111111-1111-4111-8111-111111111111'::uuid
   ) AS res
 )
@@ -339,7 +339,7 @@ SELECT is(
   (
     SELECT (
       public.rpc_create_import_job(
-        'products', 'csv', 'products.csv', 1024, 'reject',
+        'opening_stock', 'csv', 'opening.csv', 1024, 'reject',
         'a1111111-1111-4111-8111-111111111111'::uuid
       )->>'idempotent_replay'
     )::boolean
@@ -350,7 +350,7 @@ SELECT is(
 
 SELECT throws_ok(
   $$SELECT public.rpc_create_import_job(
-      'products', 'csv', 'different.csv', 1024, 'reject',
+      'opening_stock', 'csv', 'different.csv', 1024, 'reject',
       'a1111111-1111-4111-8111-111111111111'::uuid
     )$$,
   '23505',

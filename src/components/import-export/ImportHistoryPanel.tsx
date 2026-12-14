@@ -234,12 +234,33 @@ export function ImportHistoryPanel({
                           </div>
                           {row.errors.length > 0 ? (
                             <ul className="text-muted-foreground mt-1 list-disc space-y-0.5 pl-4">
-                              {row.errors.map((err, idx) => (
-                                <li key={`${row.id}-${err.code}-${idx}`} className="break-words">
-                                  <span className="font-mono text-[11px]">{err.code}</span>
-                                  {err.field ? <span> ({err.field})</span> : null}
-                                </li>
-                              ))}
+                              {row.errors.map((err, idx) => {
+                                const params: Record<string, string | number> = {
+                                  value: '',
+                                  sku: '',
+                                  barcode: '',
+                                  firstRow: '',
+                                  max: '',
+                                };
+                                if (err.params && typeof err.params === 'object') {
+                                  for (const [k, v] of Object.entries(err.params)) {
+                                    if (typeof v === 'string' || typeof v === 'number') {
+                                      params[k] = v;
+                                    }
+                                  }
+                                }
+                                const localized =
+                                  err.message_key && t.has(err.message_key)
+                                    ? t(err.message_key, params)
+                                    : null;
+                                return (
+                                  <li key={`${row.id}-${err.code}-${idx}`} className="break-words">
+                                    {localized ? <span>{localized} </span> : null}
+                                    <span className="font-mono text-[11px]">{err.code}</span>
+                                    {err.field ? <span> ({err.field})</span> : null}
+                                  </li>
+                                );
+                              })}
                             </ul>
                           ) : null}
                         </li>

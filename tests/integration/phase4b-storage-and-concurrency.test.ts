@@ -379,7 +379,7 @@ describe.skipIf(!configured)(
 
     it('serializes concurrent rpc_start_import_processing lease acquisition (exactly one winner, one IMPORT_LEASE_ACTIVE)', async () => {
       const { data: jobData, error: jobErr } = await ownerClient.rpc('rpc_create_import_job', {
-        p_import_type: 'products',
+        p_import_type: 'opening_stock',
         p_file_format: 'csv',
         p_original_filename: 'lease-race.csv',
         p_file_size_bytes: 128,

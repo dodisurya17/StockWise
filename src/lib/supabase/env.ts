@@ -10,11 +10,15 @@ export interface SupabasePublicEnv {
   publishableKey: string;
 }
 
-export function isSupabasePublicEnvConfigured(
-  env: Record<string, string | undefined> = process.env,
-): boolean {
-  const url = env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-  const publishableKey = env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
+export function isSupabasePublicEnvConfigured(env?: Record<string, string | undefined>): boolean {
+  // Access NEXT_PUBLIC_* via direct static property reads when no custom env object is passed
+  // so Next.js/Turbopack can statically inline public env values into browser bundles.
+  const url = (env ? env.NEXT_PUBLIC_SUPABASE_URL : process.env.NEXT_PUBLIC_SUPABASE_URL)?.trim();
+  const publishableKey = (
+    env
+      ? env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+      : process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+  )?.trim();
 
   if (!url || !publishableKey) {
     return false;
@@ -23,12 +27,13 @@ export function isSupabasePublicEnvConfigured(
   return supabasePublicEnvSchema.safeParse({ url, publishableKey }).success;
 }
 
-export function getSupabasePublicEnv(
-  env: Record<string, string | undefined> = process.env,
-): SupabasePublicEnv {
+export function getSupabasePublicEnv(env?: Record<string, string | undefined>): SupabasePublicEnv {
   const parsed = supabasePublicEnvSchema.safeParse({
-    url: env.NEXT_PUBLIC_SUPABASE_URL?.trim(),
-    publishableKey: env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim(),
+    url: (env ? env.NEXT_PUBLIC_SUPABASE_URL : process.env.NEXT_PUBLIC_SUPABASE_URL)?.trim(),
+    publishableKey: (env
+      ? env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+      : process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+    )?.trim(),
   });
 
   if (!parsed.success) {

@@ -120,13 +120,17 @@ export default async function ImportExportPage({
     );
   }
 
+  const maintenanceActive = Boolean(
+    context.maintenance?.state && context.maintenance.state !== 'idle',
+  );
+
   return (
     <div className="space-y-6">
       <PageHeader
         title={t('pages.importExport.title')}
         description={t('pages.importExport.description')}
       />
-      <ImportExportWorkspace />
+      <ImportExportWorkspace maintenanceActive={maintenanceActive} />
       {historicalJobs.length > 0 ? (
         <ImportHistoryPanel jobs={historicalJobs} timezone={context.settings.timezone} />
       ) : null}
