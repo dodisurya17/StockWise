@@ -2,6 +2,7 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   BarChart3,
+  CalendarClock,
   ClipboardCheck,
   FolderTree,
   History,
@@ -24,6 +25,7 @@ const ICON_MAP: Record<NavIconName, typeof LayoutDashboard> = {
   'clipboard-check': ClipboardCheck,
   history: History,
   truck: Truck,
+  'calendar-clock': CalendarClock,
   'bar-chart-3': BarChart3,
   settings: Settings,
 };

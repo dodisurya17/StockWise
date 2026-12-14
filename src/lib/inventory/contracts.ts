@@ -71,6 +71,27 @@ export const createAndPostInventoryTransactionInputSchema = z
     items: z.array(inventoryTransactionItemInputSchema).min(1),
   })
   .superRefine((data, ctx) => {
+    if (data.reason_code === 'expired') {
+      if (data.transaction_type !== 'stock_out') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['reason_code'],
+          message: 'reason_code=expired is only permitted for stock_out transactions.',
+        });
+      }
+
+      for (let i = 0; i < data.items.length; i += 1) {
+        const item = data.items[i];
+        if (item && !item.batch_id) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['items', i, 'batch_id'],
+            message: 'Explicit batch_id is required for expired disposal.',
+          });
+        }
+      }
+    }
+
     if (data.transaction_type === 'stock_out') {
       if (
         !data.reason_code ||

@@ -104,6 +104,21 @@ export function mapServerError<T = never>(error: unknown): ActionResult<T> {
     if (msg.includes('insufficient')) {
       return actionErr('INSUFFICIENT_STOCK', 'errors.insufficientStock');
     }
+    if (msg.includes('only permitted for stock_out')) {
+      return actionErr('INVARIANT_VIOLATION', 'errors.expiredDisposalStockOutOnly');
+    }
+    if (msg.includes('explicitly selected batch_id')) {
+      return actionErr('INVARIANT_VIOLATION', 'errors.expiredDisposalBatchRequired');
+    }
+    if (msg.includes('does not track expiry')) {
+      return actionErr('INVARIANT_VIOLATION', 'errors.expiredDisposalProductNotTracked');
+    }
+    if (
+      msg.includes('is not expired') ||
+      msg.includes('cannot be disposed with reason_code=expired')
+    ) {
+      return actionErr('INVARIANT_VIOLATION', 'errors.expiredDisposalNotExpired');
+    }
     if (msg.includes('expired')) {
       return actionErr('EXPIRED_BATCH_BLOCKED', 'errors.expiredBatchBlocked');
     }

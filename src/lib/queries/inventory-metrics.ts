@@ -1,7 +1,10 @@
 import 'server-only';
 import {
   type ExpiryAlertLevel,
+  type ExpiryBucketKey,
   type StockStatus,
+  classifyExpiryBucket,
+  compareFefoBatches,
   evaluateExpiryStatus,
   evaluateStockAvailability,
 } from '@/lib/inventory/calculations';
@@ -28,12 +31,20 @@ export interface ExpiryBatchSnapshot {
   productId: string;
   productName: string;
   productSku: string;
+  productIsActive: boolean;
+  baseUnitId: string;
   batchNumber: string;
   expiryDate: string;
+  receivedAt: string;
   quantityOnHand: number;
+  quantityOnHandText: string;
   unitSymbol: string;
+  averageUnitCost: number;
+  estimatedValue: number;
   level: ExpiryAlertLevel;
+  bucket: ExpiryBucketKey;
   daysUntilExpiry: number;
+  matchedThresholdDays: number | null;
 }
 
 export interface DailyMovementPoint {
@@ -43,13 +54,20 @@ export interface DailyMovementPoint {
 }
 
 export interface DashboardMetrics {
+  businessDate: string;
   activeProductCount: number;
   inStockCount: number;
   lowStockCount: number;
   outOfStockCount: number;
   totalInventoryValue: number;
   expiredBatchCount: number;
+  due1dBatchCount: number;
+  due7dBatchCount: number;
+  due14dBatchCount: number;
+  due30dBatchCount: number;
+  safeBatchCount: number;
   expiringSoonBatchCount: number;
+  maxExpiryWarningDays: number;
   lowAndOutProducts: ProductStockSnapshot[];
   allProducts: ProductStockSnapshot[];
   expiryBatches: ExpiryBatchSnapshot[];
@@ -92,6 +110,7 @@ export async function loadCanonicalInventoryMetrics(
   const supabase = context.owner.supabase;
   const businessToday = getBusinessLocalDateIso(context.settings.timezone);
   const thirtyDaysAgoIso = new Date(Date.now() - 31 * 86_400_000).toISOString();
+  const expiryTrackingEnabled = context.enabledFeatures.expiry_tracking === true;
 
   const [productsRes, categoriesRes, unitsRes, balancesRes, batchesRes, txRes, movementsRes] =
     await Promise.all([
@@ -107,11 +126,15 @@ export async function loadCanonicalInventoryMetrics(
         .from('inventory_balances')
         .select('product_id, quantity_on_hand, average_unit_cost, total_value')
         .eq('location_id', context.location.id),
-      supabase
-        .from('batch_inventory_balances')
-        .select('product_id, batch_id, quantity_on_hand, stock_batches(batch_number, expiry_date)')
-        .eq('location_id', context.location.id)
-        .gt('quantity_on_hand', 0),
+      expiryTrackingEnabled
+        ? supabase
+            .from('batch_inventory_balances')
+            .select(
+              'product_id, batch_id, quantity_on_hand, stock_batches(batch_number, expiry_date, received_at)',
+            )
+            .eq('location_id', context.location.id)
+            .gt('quantity_on_hand', 0)
+        : Promise.resolve({ data: [] }),
       supabase
         .from('inventory_transactions')
         .select('id, transaction_number, transaction_type, reference_number, posted_at')
@@ -171,32 +194,54 @@ export async function loadCanonicalInventoryMetrics(
     .slice(0, 10);
 
   const expiryBatches: ExpiryBatchSnapshot[] = [];
-  for (const row of batchesRes.data ?? []) {
-    const info = Array.isArray(row.stock_batches) ? row.stock_batches[0] : row.stock_batches;
-    const prod = prodMap.get(row.product_id);
-    if (!info?.expiry_date || !prod) continue;
-    const evaluation = evaluateExpiryStatus({
-      expiryDate: info.expiry_date,
-      businessDate: businessToday,
-      warningThresholdsDays: context.settings.expiryWarningDays,
-    });
-    expiryBatches.push({
-      batchId: row.batch_id,
-      productId: prod.id,
-      productName: prod.name,
-      productSku: prod.sku,
-      batchNumber: info.batch_number,
-      expiryDate: info.expiry_date,
-      quantityOnHand: Number(row.quantity_on_hand),
-      unitSymbol: unitMap.get(prod.base_unit_id) ?? '',
-      level: evaluation.level,
-      daysUntilExpiry: evaluation.daysUntilExpiry,
-    });
+  if (expiryTrackingEnabled) {
+    for (const row of batchesRes.data ?? []) {
+      const info = Array.isArray(row.stock_batches) ? row.stock_batches[0] : row.stock_batches;
+      const prod = prodMap.get(row.product_id);
+      if (!info?.expiry_date || !prod || !prod.tracks_expiry) continue;
+      const evaluation = evaluateExpiryStatus({
+        expiryDate: info.expiry_date,
+        businessDate: businessToday,
+        warningThresholdsDays: context.settings.expiryWarningDays,
+      });
+      const bal = balMap.get(prod.id);
+      const qtyOnHand = Number(row.quantity_on_hand);
+      const avgCost = Number(bal?.average_unit_cost ?? 0);
+      expiryBatches.push({
+        batchId: row.batch_id,
+        productId: prod.id,
+        productName: prod.name,
+        productSku: prod.sku,
+        productIsActive: prod.is_active,
+        baseUnitId: prod.base_unit_id,
+        batchNumber: info.batch_number,
+        expiryDate: info.expiry_date,
+        receivedAt: info.received_at ?? '',
+        quantityOnHand: qtyOnHand,
+        quantityOnHandText: String(row.quantity_on_hand),
+        unitSymbol: unitMap.get(prod.base_unit_id) ?? '',
+        averageUnitCost: avgCost,
+        estimatedValue: qtyOnHand * avgCost,
+        level: evaluation.level,
+        bucket: classifyExpiryBucket(evaluation.daysUntilExpiry),
+        daysUntilExpiry: evaluation.daysUntilExpiry,
+        matchedThresholdDays: evaluation.matchedThresholdDays,
+      });
+    }
+    expiryBatches.sort(compareFefoBatches);
   }
-  expiryBatches.sort((a, b) => a.daysUntilExpiry - b.daysUntilExpiry);
 
-  const expiredBatchCount = expiryBatches.filter((b) => b.level === 'expired').length;
+  const expiredBatchCount = expiryBatches.filter((b) => b.bucket === 'expired').length;
+  const due1dBatchCount = expiryBatches.filter((b) => b.bucket === 'due_1d').length;
+  const due7dBatchCount = expiryBatches.filter((b) => b.bucket === 'due_7d').length;
+  const due14dBatchCount = expiryBatches.filter((b) => b.bucket === 'due_14d').length;
+  const due30dBatchCount = expiryBatches.filter((b) => b.bucket === 'due_30d').length;
+  const safeBatchCount = expiryBatches.filter((b) => b.bucket === 'safe').length;
   const expiringSoonBatchCount = expiryBatches.filter((b) => b.level === 'expiring_soon').length;
+  const maxExpiryWarningDays =
+    context.settings.expiryWarningDays.length > 0
+      ? Math.max(...context.settings.expiryWarningDays)
+      : 30;
 
   // Build 14-day movement chart in business timezone
   const last14 = buildLastNDates(businessToday, 14);
@@ -247,13 +292,20 @@ export async function loadCanonicalInventoryMetrics(
     .slice(0, 8);
 
   return {
+    businessDate: businessToday,
     activeProductCount: activeProducts.length,
     inStockCount,
     lowStockCount,
     outOfStockCount,
     totalInventoryValue,
     expiredBatchCount,
+    due1dBatchCount,
+    due7dBatchCount,
+    due14dBatchCount,
+    due30dBatchCount,
+    safeBatchCount,
     expiringSoonBatchCount,
+    maxExpiryWarningDays,
     lowAndOutProducts,
     allProducts,
     expiryBatches,

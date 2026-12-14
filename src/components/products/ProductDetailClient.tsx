@@ -106,6 +106,7 @@ export interface ProductDetailProps {
   }[];
   currencyCode: string;
   timezone: string;
+  highlightedBatchId?: string;
 }
 
 export function ProductDetailClient({
@@ -117,6 +118,7 @@ export function ProductDetailClient({
   recentMovements,
   currencyCode,
   timezone,
+  highlightedBatchId,
 }: ProductDetailProps) {
   const t = useTranslations();
   const locale = useLocale() as AppLocale;
@@ -551,7 +553,7 @@ export function ProductDetailClient({
       </div>
 
       {product.tracksExpiry ? (
-        <Card>
+        <Card id="batches">
           <CardHeader>
             <CardTitle className="text-base">{t('products.batchesTitle')}</CardTitle>
           </CardHeader>
@@ -569,7 +571,11 @@ export function ProductDetailClient({
                 </TableHeader>
                 <TableBody>
                   {batches.map((b) => (
-                    <TableRow key={b.batchId}>
+                    <TableRow
+                      key={b.batchId}
+                      className={highlightedBatchId === b.batchId ? 'bg-accent/50' : undefined}
+                      data-highlighted={highlightedBatchId === b.batchId ? 'true' : undefined}
+                    >
                       <TableCell className="font-mono text-xs">{b.batchNumber}</TableCell>
                       <TableCell>
                         {b.expiryDate

@@ -29,7 +29,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import type { AppLocale } from '@/lib/constants/app';
-import { formatCurrency, formatDateTime, formatNumber } from '@/lib/i18n/format';
+import { formatCurrency, formatDate, formatDateTime, formatNumber } from '@/lib/i18n/format';
 import { Link } from '@/lib/i18n/navigation';
 import { requirePageAppContext } from '@/lib/queries/app-context';
 import { loadCanonicalInventoryMetrics } from '@/lib/queries/inventory-metrics';
@@ -47,6 +47,9 @@ export default async function DashboardPage({ params }: { params: Promise<{ loca
   const metrics = await loadCanonicalInventoryMetrics(context);
   const currency = context.settings.currencyCode;
   const timeZone = context.settings.timezone;
+  const urgentExpiryBatches = context.enabledFeatures.expiry_tracking
+    ? metrics.expiryBatches.filter((b) => b.bucket !== 'safe').slice(0, 6)
+    : [];
 
   return (
     <div className="space-y-6">
@@ -144,6 +147,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ loca
             helper={t('dashboard.expiryAlertsHelper', {
               expired: metrics.expiredBatchCount,
               soon: metrics.expiringSoonBatchCount,
+              days: metrics.maxExpiryWarningDays,
             })}
             icon={<Clock className="h-5 w-5" />}
             tone={metrics.expiredBatchCount > 0 ? 'danger' : 'warning'}
@@ -187,8 +191,125 @@ export default async function DashboardPage({ params }: { params: Promise<{ loca
               <span>{t('stockOpname.createSession')}</span>
             </Link>
           </Button>
+          {context.enabledFeatures.expiry_tracking ? (
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/expiry">
+                <Clock className="h-4 w-4" aria-hidden="true" />
+                <span>{t('nav.expiryAlerts')}</span>
+              </Link>
+            </Button>
+          ) : null}
         </CardContent>
       </Card>
+
+      {/* Actionable Expiry Summary Widget (only when expiry_tracking is enabled) */}
+      {context.enabledFeatures.expiry_tracking ? (
+        <Card data-testid="dashboard-expiry-widget">
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <CardTitle className="text-base">{t('dashboard.expiryWidgetTitle')}</CardTitle>
+              <p className="text-muted-foreground text-xs">{t('dashboard.expiryWidgetSubtitle')}</p>
+              <div className="flex flex-wrap gap-1.5 text-xs">
+                <Badge variant={metrics.expiredBatchCount > 0 ? 'destructive' : 'secondary'}>
+                  {t('expiry.summary.expired')}: {metrics.expiredBatchCount}
+                </Badge>
+                <Badge variant={metrics.due1dBatchCount > 0 ? 'warning' : 'secondary'}>
+                  {t('expiry.summary.due1d')}: {metrics.due1dBatchCount}
+                </Badge>
+                <Badge variant={metrics.due7dBatchCount > 0 ? 'warning' : 'secondary'}>
+                  {t('expiry.summary.due7d')}: {metrics.due7dBatchCount}
+                </Badge>
+                <Badge variant="secondary">
+                  {t('expiry.summary.due14d')}: {metrics.due14dBatchCount}
+                </Badge>
+                <Badge variant="secondary">
+                  {t('expiry.summary.due30d')}: {metrics.due30dBatchCount}
+                </Badge>
+              </div>
+            </div>
+            <Button variant="outline" size="sm" asChild className="shrink-0">
+              <Link href="/expiry">{t('dashboard.expiryWidgetViewAll')}</Link>
+            </Button>
+          </CardHeader>
+          <CardContent className="p-0">
+            {urgentExpiryBatches.length === 0 ? (
+              <p className="text-muted-foreground p-5 text-sm">
+                {t('dashboard.expiryWidgetEmpty')}
+              </p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('transactions.product')}</TableHead>
+                    <TableHead>{t('transactions.batchNumber')}</TableHead>
+                    <TableHead>{t('transactions.expiryDate')}</TableHead>
+                    <TableHead className="text-right">{t('expiry.batchQuantity')}</TableHead>
+                    <TableHead>{t('common.status')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {urgentExpiryBatches.map((batch) => (
+                    <TableRow key={batch.batchId}>
+                      <TableCell>
+                        <Link
+                          href={`/products/${batch.productId}`}
+                          className="text-foreground font-medium hover:underline"
+                        >
+                          {batch.productName}
+                        </Link>
+                        <p className="text-muted-foreground font-mono text-xs">
+                          {batch.productSku}
+                        </p>
+                      </TableCell>
+                      <TableCell className="font-mono text-xs">
+                        <Link
+                          href={`/products/${batch.productId}?batch=${batch.batchId}#batches`}
+                          className="text-primary hover:underline"
+                        >
+                          {batch.batchNumber}
+                        </Link>
+                      </TableCell>
+                      <TableCell className="text-xs whitespace-nowrap">
+                        {formatDate(batch.expiryDate, { locale: appLocale, timeZone })}
+                      </TableCell>
+                      <TableCell className="text-right font-medium whitespace-nowrap tabular-nums">
+                        {formatNumber(batch.quantityOnHand, appLocale, {
+                          maximumFractionDigits: 4,
+                        })}{' '}
+                        {batch.unitSymbol}
+                      </TableCell>
+                      <TableCell>
+                        <StatusBadge
+                          tone={
+                            batch.daysUntilExpiry <= 0
+                              ? 'danger'
+                              : batch.daysUntilExpiry <= 7
+                                ? 'warning'
+                                : 'info'
+                          }
+                          label={
+                            batch.daysUntilExpiry < 0
+                              ? t('expiry.statusExpiredDaysAgo', {
+                                  days: Math.abs(batch.daysUntilExpiry),
+                                })
+                              : batch.daysUntilExpiry === 0
+                                ? t('expiry.statusToday')
+                                : batch.daysUntilExpiry === 1
+                                  ? t('expiry.statusTomorrow')
+                                  : t('expiry.statusDaysRemaining', {
+                                      days: batch.daysUntilExpiry,
+                                    })
+                          }
+                        />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
 
       {/* Lazy-loaded Recharts Stock Movement Chart */}
       <StockMovementChart data={metrics.dailyMovements} />

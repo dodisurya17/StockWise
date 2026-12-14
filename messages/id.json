@@ -30,6 +30,7 @@
     "adjustments": "Penyesuaian Stok",
     "stockOpname": "Stok Opname",
     "stockHistory": "Riwayat Stok",
+    "expiryAlerts": "Peringatan Kedaluwarsa",
     "reports": "Laporan",
     "settings": "Pengaturan",
     "login": "Masuk",
@@ -241,7 +242,11 @@
     "inventoryValuation": "Estimasi Nilai Inventaris",
     "valuationHelper": "Berbasis biaya rata-rata tertimbang (bukan laporan laba/rugi)",
     "expiryAlerts": "Peringatan Kedaluwarsa",
-    "expiryAlertsHelper": "{expired} kedaluwarsa · {soon} segera kedaluwarsa",
+    "expiryAlertsHelper": "{expired} kedaluwarsa · {soon} dalam jendela peringatan {days} hari",
+    "expiryWidgetTitle": "Batch Kedaluwarsa & Mendekati Kedaluwarsa",
+    "expiryWidgetSubtitle": "Bucket eksklusif (kedaluwarsa hingga 30 hari ke depan)",
+    "expiryWidgetEmpty": "Tidak ada batch kedaluwarsa atau yang akan kedaluwarsa dalam 30 hari ke depan.",
+    "expiryWidgetViewAll": "Lihat Peringatan Kedaluwarsa",
     "quickActions": "Aksi Cepat",
     "movementChartTitle": "Tren Pergerakan Stok (14 Hari Terakhir)",
     "movementChartDescription": "Jumlah baris mutasi masuk vs keluar per hari berdasarkan zona waktu usaha.",
@@ -410,6 +415,10 @@
     "directionOut": "- Pengurangan",
     "batchNumber": "Nomor Batch",
     "batchSelect": "Pilih Batch",
+    "expiredDisposalNote": "Pembuangan stok kedaluwarsa mencatat transaksi Stok Keluar teraudit (alasan: Kedaluwarsa) untuk batch kedaluwarsa yang dipilih secara eksplisit tanpa menghapus riwayat buku besar.",
+    "disposalBatchSelect": "Batch Kedaluwarsa yang Akan Dibuang",
+    "selectExpiredBatchPlaceholder": "Pilih batch yang sudah kedaluwarsa...",
+    "noExpiredBatchesAvailable": "Tidak ada batch kedaluwarsa dengan stok positif yang tersedia untuk produk ini.",
     "expiryDate": "Tanggal Kedaluwarsa",
     "manufacturedDate": "Tanggal Produksi",
     "previewBaseQty": "Estimasi konversi: {qty} {unit}",
@@ -621,6 +630,10 @@
     "duplicateConversion": "Konversi untuk satuan ini pada produk tersebut sudah ada.",
     "insufficientStock": "Stok tidak mencukupi untuk menyelesaikan transaksi ini.",
     "expiredBatchBlocked": "Batch kedaluwarsa tidak dapat dialokasikan pada pengeluaran normal. Gunakan alasan 'Kedaluwarsa' untuk pemusnahan.",
+    "expiredDisposalBatchRequired": "Pembuangan stok kedaluwarsa mewajibkan pemilihan batch kedaluwarsa secara eksplisit.",
+    "expiredDisposalNotExpired": "Hanya batch yang benar-benar sudah kedaluwarsa (sebelum tanggal bisnis hari ini) yang dapat dibuang dengan alasan Kedaluwarsa.",
+    "expiredDisposalProductNotTracked": "Pembuangan stok kedaluwarsa hanya diizinkan untuk produk dengan pelacakan kedaluwarsa aktif.",
+    "expiredDisposalStockOutOnly": "Alasan Kedaluwarsa hanya diizinkan untuk transaksi Stok Keluar.",
     "defaultUnitProtected": "Satuan ini sedang digunakan sebagai satuan default usaha. Pilih satuan default lain terlebih dahulu sebelum menonaktifkannya.",
     "reversalNegativeValuation": "Reversal ditolak karena akan menghasilkan nilai valuasi inventaris negatif.",
     "reversalZeroQtyResidual": "Reversal ditolak karena saldo kuantitas menjadi nol namun menyisakan sisa valuasi non-nol.",
@@ -687,6 +700,10 @@
       "title": "Riwayat Stok",
       "description": "Telusuri buku besar mutasi stok yang bersifat append-only dan dapat diaudit."
     },
+    "expiry": {
+      "title": "Peringatan Kedaluwarsa",
+      "description": "Pantau batch produk yang sudah atau mendekati kedaluwarsa sesuai zona waktu usaha dan catat pembuangan teraudit."
+    },
     "reports": {
       "title": "Laporan",
       "description": "Tinjau stok saat ini, stok menipis, mutasi, dan valuasi inventaris."
@@ -704,5 +721,54 @@
       "title": "Penyiapan Awal Bisnis",
       "description": "Lengkapi profil usaha, preferensi, satuan default, dan fitur V1 sebelum mulai menggunakan StockWise."
     }
+  },
+  "expiry": {
+    "featureDisabledTitle": "Peringatan Kedaluwarsa Tidak Aktif",
+    "featureDisabledDescription": "Fitur Pelacakan Kedaluwarsa saat ini nonaktif. Aktifkan di Pengaturan -> Manajemen Fitur untuk memantau kedaluwarsa batch dan mencatat pembuangan stok kedaluwarsa.",
+    "businessDateCaption": "Dievaluasi berdasarkan tanggal usaha {date} ({timezone}).",
+    "summary": {
+      "expired": "Kedaluwarsa",
+      "due1d": "Hari ini–1 hari",
+      "due7d": "2–7 hari",
+      "due14d": "8–14 hari",
+      "due30d": "15–30 hari",
+      "expiredValueHelper": "Est. nilai kedaluwarsa: {value}"
+    },
+    "tabs": {
+      "all": "Semua Batch",
+      "expired": "Kedaluwarsa",
+      "due_1d": "Hari ini–1 hari",
+      "due_7d": "2–7 hari",
+      "due_14d": "8–14 hari",
+      "due_30d": "15–30 hari",
+      "safe": "> 30 hari"
+    },
+    "searchPlaceholder": "Cari nama produk, SKU, atau nomor batch...",
+    "batchQuantity": "Stok Batch",
+    "estimatedValue": "Est. Nilai",
+    "statusToday": "Kedaluwarsa hari ini",
+    "statusTomorrow": "Kedaluwarsa besok",
+    "statusDaysRemaining": "Sisa {days} hari",
+    "statusExpiredDaysAgo": "Lewat {days} hari",
+    "viewProduct": "Produk",
+    "viewBatch": "Detail Batch",
+    "disposeExpired": "Catat Kedaluwarsa",
+    "openInStockOut": "Buka di Stok Keluar",
+    "emptyTitle": "Belum ada batch terlacak aktif",
+    "emptyDescription": "Catat Stok Masuk untuk produk dengan pelacakan kedaluwarsa agar peringatan batch tampil di sini.",
+    "emptyFilterTitle": "Tidak ada batch yang cocok",
+    "emptyFilterDescription": "Coba pilih kategori kedaluwarsa atau kata kunci pencarian lain.",
+    "disposalDialogTitle": "Catat Pembuangan Stok Kedaluwarsa",
+    "disposalDialogDescription": "Mencatat transaksi Stok Keluar otoritatif dengan alasan kedaluwarsa (reason_code=expired) khusus untuk batch ini. Riwayat buku besar tetap terjaga.",
+    "disposalQuantityLabel": "Jumlah Pembuangan ({unit})",
+    "disposalQuantityHelper": "Saldo maksimum batch ini: {available} {unit}",
+    "disposalNotesLabel": "Catatan Pembuangan",
+    "disposalNotesPlaceholder": "Contoh: Penarikan stok kedaluwarsa dari rak",
+    "disposalSubmit": "Posting Pembuangan Kedaluwarsa",
+    "disposalSubmitting": "Memproses pembuangan...",
+    "disposalSuccess": "Pembuangan kedaluwarsa diposting dengan nomor {number}.",
+    "disposalMaintenanceLocked": "Pembuangan dikunci sementara selama mode pemeliharaan aktif atau belum terverifikasi.",
+    "disposalExceedsBatch": "Jumlah pembuangan tidak boleh melebihi saldo batch yang tersedia.",
+    "disposalInvalidQty": "Masukkan jumlah pembuangan positif yang valid."
   }
 }

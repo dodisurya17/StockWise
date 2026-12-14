@@ -18,7 +18,7 @@ import {
   createAndPostInventoryTransactionAction,
 } from '@/lib/actions/inventory-transactions';
 import type { AppLocale } from '@/lib/constants/app';
-import { formatCurrency, formatNumber } from '@/lib/i18n/format';
+import { formatCurrency, formatDate, formatNumber } from '@/lib/i18n/format';
 import { Link, useRouter } from '@/lib/i18n/navigation';
 import {
   type StockOutReasonCode,
@@ -34,14 +34,7 @@ import {
 } from '@/lib/inventory/decimal';
 import type { TransactionFormBootstrap } from '@/lib/queries/transaction-form-data';
 
-const ADJUSTMENT_REASON_CODES = [
-  'correction',
-  'damaged',
-  'found',
-  'shrinkage',
-  'expired',
-  'other',
-] as const;
+const ADJUSTMENT_REASON_CODES = ['correction', 'damaged', 'found', 'shrinkage', 'other'] as const;
 
 interface LineItemDraft {
   rowId: string;
@@ -75,12 +68,22 @@ function createEmptyLine(defaultDirection: 1 | -1): LineItemDraft {
   };
 }
 
+export interface TransactionInitialDraft {
+  reasonCode?: string;
+  productId?: string;
+  enteredUnitId?: string;
+  enteredQuantity?: string;
+  batchId?: string;
+  prefillRejectedReason?: 'non_expired_batch' | 'non_expiry_product';
+}
+
 export interface TransactionWorkbenchProps {
   mode: 'stock_in' | 'stock_out' | 'adjustment';
   bootstrap: TransactionFormBootstrap;
+  initialDraft?: TransactionInitialDraft;
 }
 
-export function TransactionWorkbench({ mode, bootstrap }: TransactionWorkbenchProps) {
+export function TransactionWorkbench({ mode, bootstrap, initialDraft }: TransactionWorkbenchProps) {
   const t = useTranslations();
   const locale = useLocale() as AppLocale;
   const router = useRouter();
@@ -91,12 +94,25 @@ export function TransactionWorkbench({ mode, bootstrap }: TransactionWorkbenchPr
   const [supplierId, setSupplierId] = React.useState('');
   const [referenceNumber, setReferenceNumber] = React.useState('');
   const [reasonCode, setReasonCode] = React.useState(
-    mode === 'stock_out' ? 'sale' : mode === 'adjustment' ? 'correction' : '',
+    initialDraft?.reasonCode ??
+      (mode === 'stock_out' ? 'sale' : mode === 'adjustment' ? 'correction' : ''),
   );
   const [notes, setNotes] = React.useState('');
-  const [lines, setLines] = React.useState<LineItemDraft[]>(() => [
-    createEmptyLine(defaultDirection),
-  ]);
+  const [lines, setLines] = React.useState<LineItemDraft[]>(() => {
+    const first = createEmptyLine(defaultDirection);
+    if (!initialDraft) {
+      return [first];
+    }
+    return [
+      {
+        ...first,
+        productId: initialDraft.productId ?? '',
+        enteredUnitId: initialDraft.enteredUnitId ?? '',
+        enteredQuantity: initialDraft.enteredQuantity ?? '',
+        batchId: initialDraft.batchId ?? '',
+      },
+    ];
+  });
   const [pending, setPending] = React.useState(false);
   const [serverError, setServerError] = React.useState<string | null>(null);
   const [postedResult, setPostedResult] = React.useState<PostedTransactionRpcResult | null>(null);
@@ -142,7 +158,7 @@ export function TransactionWorkbench({ mode, bootstrap }: TransactionWorkbenchPr
               ? (product?.averageUnitCost ?? '')
               : (product?.purchasePrice ?? '0')
             : '',
-      batchId: product?.batches[0]?.batchId ?? '',
+      batchId: mode === 'adjustment' ? (product?.batches[0]?.batchId ?? '') : '',
       batchNumber: '',
       expiryDate: '',
     });
@@ -212,22 +228,49 @@ export function TransactionWorkbench({ mode, bootstrap }: TransactionWorkbenchPr
     let fefoError: string | null = null;
 
     if (mode === 'stock_out' && baseQtyStr && product.tracksExpiry) {
-      try {
-        fefoPreview = planFefoAllocations({
-          batches: product.batches,
-          requestedBaseQuantity: baseQtyStr,
-          businessDate: bootstrap.businessDate,
-          reasonCode: (reasonCode || 'sale') as StockOutReasonCode,
-        });
-      } catch {
-        const allowExpired = reasonCode === 'expired';
-        const avail = product.batches
-          .filter((b) => allowExpired || b.expiryDate >= bootstrap.businessDate)
-          .reduce((acc, b) => acc + Number(b.quantityOnHand), 0);
-        fefoError = t('transactions.fefoInsufficient', {
-          available: formatNumber(avail, locale, { maximumFractionDigits: 4 }),
-          unit: product.baseUnitSymbol,
-        });
+      if (reasonCode === 'expired') {
+        const selectedExpiredBatch = line.batchId
+          ? product.batches.find(
+              (b) =>
+                b.batchId === line.batchId &&
+                b.expiryDate < bootstrap.businessDate &&
+                Number(b.quantityOnHand) > 0,
+            )
+          : undefined;
+        if (selectedExpiredBatch) {
+          try {
+            fefoPreview = planFefoAllocations({
+              batches: [selectedExpiredBatch],
+              requestedBaseQuantity: baseQtyStr,
+              businessDate: bootstrap.businessDate,
+              reasonCode: 'expired',
+            });
+          } catch {
+            fefoError = t('transactions.fefoInsufficient', {
+              available: formatNumber(Number(selectedExpiredBatch.quantityOnHand), locale, {
+                maximumFractionDigits: 4,
+              }),
+              unit: product.baseUnitSymbol,
+            });
+          }
+        }
+      } else {
+        try {
+          fefoPreview = planFefoAllocations({
+            batches: product.batches,
+            requestedBaseQuantity: baseQtyStr,
+            businessDate: bootstrap.businessDate,
+            reasonCode: (reasonCode || 'sale') as StockOutReasonCode,
+          });
+        } catch {
+          const avail = product.batches
+            .filter((b) => b.expiryDate >= bootstrap.businessDate)
+            .reduce((acc, b) => acc + Number(b.quantityOnHand), 0);
+          fefoError = t('transactions.fefoInsufficient', {
+            available: formatNumber(avail, locale, { maximumFractionDigits: 4 }),
+            unit: product.baseUnitSymbol,
+          });
+        }
       }
     }
 
@@ -279,6 +322,33 @@ export function TransactionWorkbench({ mode, bootstrap }: TransactionWorkbenchPr
         return;
       }
 
+      if (mode === 'stock_out' && reasonCode === 'expired') {
+        if (!product.tracksExpiry) {
+          setServerError(t('errors.expiredDisposalProductNotTracked'));
+          return;
+        }
+        if (!line.batchId) {
+          setServerError(t('errors.expiredDisposalBatchRequired'));
+          return;
+        }
+        const selectedBatch = product.batches.find((b) => b.batchId === line.batchId);
+        if (
+          !selectedBatch ||
+          selectedBatch.expiryDate >= bootstrap.businessDate ||
+          Number(selectedBatch.quantityOnHand) <= 0
+        ) {
+          setServerError(t('errors.expiredDisposalNotExpired'));
+          return;
+        }
+        if (
+          preview?.baseQtyStr &&
+          Number(preview.baseQtyStr) > Number(selectedBatch.quantityOnHand)
+        ) {
+          setServerError(t('expiry.disposalExceedsBatch'));
+          return;
+        }
+      }
+
       const unitCost =
         mode === 'stock_in'
           ? (preview?.baseUnitCostStr ?? line.costInputValue)
@@ -292,6 +362,11 @@ export function TransactionWorkbench({ mode, bootstrap }: TransactionWorkbenchPr
         (mode === 'stock_in' || (mode === 'adjustment' && line.movementDirection === 1));
       const isOutgoingAdjustmentBatch =
         product.tracksExpiry && mode === 'adjustment' && line.movementDirection === -1;
+      const isTargetedExpiredStockOutBatch =
+        product.tracksExpiry &&
+        mode === 'stock_out' &&
+        reasonCode === 'expired' &&
+        Boolean(line.batchId);
 
       builtItems.push({
         product_id: line.productId,
@@ -306,7 +381,9 @@ export function TransactionWorkbench({ mode, bootstrap }: TransactionWorkbenchPr
               manufactured_date: line.manufacturedDate || undefined,
             }
           : {}),
-        ...(isOutgoingAdjustmentBatch && line.batchId ? { batch_id: line.batchId } : {}),
+        ...((isOutgoingAdjustmentBatch || isTargetedExpiredStockOutBatch) && line.batchId
+          ? { batch_id: line.batchId }
+          : {}),
         ...(line.notes.trim() ? { notes: line.notes.trim() } : {}),
       });
     }
@@ -384,6 +461,23 @@ export function TransactionWorkbench({ mode, bootstrap }: TransactionWorkbenchPr
         </Alert>
       ) : null}
 
+      {mode === 'stock_out' && reasonCode === 'expired' ? (
+        <Alert variant="warning" role="status">
+          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <AlertDescription>{t('transactions.expiredDisposalNote')}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      {initialDraft?.prefillRejectedReason ? (
+        <Alert variant="destructive" role="alert" data-testid="stock-out-prefill-rejected">
+          <AlertDescription>
+            {initialDraft.prefillRejectedReason === 'non_expiry_product'
+              ? t('errors.expiredDisposalProductNotTracked')
+              : t('errors.expiredDisposalNotExpired')}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
       <form onSubmit={handleSubmit} className="space-y-6" noValidate>
         <Card>
           <CardContent className="grid grid-cols-1 gap-4 pt-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -414,7 +508,26 @@ export function TransactionWorkbench({ mode, bootstrap }: TransactionWorkbenchPr
                   id="tx-reason"
                   value={reasonCode}
                   onChange={(e) => {
-                    setReasonCode(e.target.value);
+                    const nextReason = e.target.value;
+                    setReasonCode(nextReason);
+                    setLines((prev) =>
+                      prev.map((l) => {
+                        if (nextReason !== 'expired') {
+                          return { ...l, batchId: '' };
+                        }
+                        const prod = productById.get(l.productId);
+                        const isStillValidExpired = Boolean(
+                          prod?.tracksExpiry &&
+                          prod.batches.some(
+                            (b) =>
+                              b.batchId === l.batchId &&
+                              b.expiryDate < bootstrap.businessDate &&
+                              Number(b.quantityOnHand) > 0,
+                          ),
+                        );
+                        return isStillValidExpired ? l : { ...l, batchId: '' };
+                      }),
+                    );
                     setIdempotencyKey(crypto.randomUUID());
                   }}
                   disabled={pending}
@@ -741,6 +854,66 @@ export function TransactionWorkbench({ mode, bootstrap }: TransactionWorkbenchPr
                         />
                       </FormField>
                     </div>
+                  ) : null}
+
+                  {mode === 'stock_out' && reasonCode === 'expired' && product ? (
+                    !product.tracksExpiry ? (
+                      <Alert variant="destructive" role="alert">
+                        <AlertDescription>
+                          {t('errors.expiredDisposalProductNotTracked')}
+                        </AlertDescription>
+                      </Alert>
+                    ) : (
+                      (() => {
+                        const expiredBatches = product.batches.filter(
+                          (b) =>
+                            b.expiryDate < bootstrap.businessDate && Number(b.quantityOnHand) > 0,
+                        );
+                        if (expiredBatches.length === 0) {
+                          return (
+                            <Alert
+                              variant="warning"
+                              role="status"
+                              data-testid="no-expired-batches-alert"
+                            >
+                              <AlertDescription>
+                                {t('transactions.noExpiredBatchesAvailable')}
+                              </AlertDescription>
+                            </Alert>
+                          );
+                        }
+                        return (
+                          <FormField
+                            id={`line-disposal-batch-${line.rowId}`}
+                            label={t('transactions.disposalBatchSelect')}
+                            required
+                          >
+                            <Select
+                              id={`line-disposal-batch-${line.rowId}`}
+                              data-testid="expired-disposal-batch-select"
+                              value={line.batchId}
+                              onChange={(e) => updateLine(line.rowId, { batchId: e.target.value })}
+                              disabled={pending}
+                              required
+                            >
+                              <option value="">
+                                {t('transactions.selectExpiredBatchPlaceholder')}
+                              </option>
+                              {expiredBatches.map((b) => (
+                                <option key={b.batchId} value={b.batchId}>
+                                  {b.batchNumber} · Exp{' '}
+                                  {formatDate(b.expiryDate, {
+                                    locale,
+                                    timeZone: bootstrap.timezone,
+                                  })}{' '}
+                                  · {b.quantityOnHand} {product.baseUnitSymbol}
+                                </option>
+                              ))}
+                            </Select>
+                          </FormField>
+                        );
+                      })()
+                    )
                   ) : null}
 
                   {product?.tracksExpiry &&

@@ -213,15 +213,21 @@ SELECT throws_ok(
   'Normal sale rejects allocation when only expired batch stock remains to cover shortfall'
 );
 
--- Disposal with reason_code = expired successfully allocates B-EXPIRED
+-- Disposal with reason_code = expired successfully allocates explicitly selected B-EXPIRED
 SELECT lives_ok(
   $$SELECT public.rpc_create_and_post_inventory_transaction(
       'stock_out',
       '62000000-0000-4000-8000-000000000009',
-      '[{"product_id":"61000000-0000-4000-8000-000000000001","entered_quantity":"5"}]'::jsonb,
+      jsonb_build_array(
+        jsonb_build_object(
+          'product_id', '61000000-0000-4000-8000-000000000001',
+          'entered_quantity', '5',
+          'batch_id', (SELECT id FROM public.stock_batches WHERE product_id = '61000000-0000-4000-8000-000000000001' AND batch_number = 'B-EXPIRED')
+        )
+      ),
       NULL, NULL, 'DISP-EXP-01', 'expired', 'Pemusnahan batch kadaluarsa'
     )$$,
-  'Disposal stock_out with reason_code=expired allocates expired batch B-EXPIRED'
+  'Disposal stock_out with reason_code=expired allocates explicitly selected expired batch B-EXPIRED'
 );
 
 SELECT is(

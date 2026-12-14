@@ -46,13 +46,26 @@ export interface TransactionFormBootstrap {
   expiryTrackingEnabled: boolean;
 }
 
-export function getBusinessLocalDateIso(timeZone: string, now = new Date()): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(now);
+export function getBusinessLocalDateIso(timeZone?: string | null, now = new Date()): string {
+  const resolvedTz = timeZone && timeZone.trim() !== '' ? timeZone.trim() : 'Asia/Jakarta';
+  let formatter: Intl.DateTimeFormat;
+  try {
+    formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone: resolvedTz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+  } catch {
+    formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+  }
+
+  const parts = formatter.formatToParts(now);
 
   const year = parts.find((p) => p.type === 'year')?.value ?? '2026';
   const month = parts.find((p) => p.type === 'month')?.value ?? '01';
@@ -86,13 +99,15 @@ export async function loadTransactionFormBootstrap(
       .from('inventory_balances')
       .select('product_id, quantity_on_hand, average_unit_cost')
       .eq('location_id', context.location.id),
-    supabase
-      .from('batch_inventory_balances')
-      .select(
-        'product_id, batch_id, quantity_on_hand, stock_batches(batch_number, expiry_date, received_at)',
-      )
-      .eq('location_id', context.location.id)
-      .gt('quantity_on_hand', 0),
+    context.enabledFeatures.expiry_tracking
+      ? supabase
+          .from('batch_inventory_balances')
+          .select(
+            'product_id, batch_id, quantity_on_hand, stock_batches(batch_number, expiry_date, received_at)',
+          )
+          .eq('location_id', context.location.id)
+          .gt('quantity_on_hand', 0)
+      : Promise.resolve({ data: [] }),
     supabase
       .from('suppliers')
       .select('id, name')
@@ -163,6 +178,12 @@ export async function loadTransactionFormBootstrap(
       isBase: true,
     };
 
+    const productBatches = (batchesByProduct.get(p.id) ?? []).sort((a, b) => {
+      if (a.expiryDate !== b.expiryDate) return a.expiryDate < b.expiryDate ? -1 : 1;
+      if (a.receivedAt !== b.receivedAt) return a.receivedAt < b.receivedAt ? -1 : 1;
+      return a.batchId < b.batchId ? -1 : a.batchId > b.batchId ? 1 : 0;
+    });
+
     products.push({
       id: p.id,
       sku: p.sku,
@@ -177,7 +198,7 @@ export async function loadTransactionFormBootstrap(
       quantityOnHand: String(bal?.quantity_on_hand ?? 0),
       averageUnitCost: String(bal?.average_unit_cost ?? 0),
       units: [baseChoice, ...(conversionsByProduct.get(p.id) ?? [])],
-      batches: batchesByProduct.get(p.id) ?? [],
+      batches: productBatches,
     });
   }
 

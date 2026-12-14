@@ -293,11 +293,81 @@ export function evaluateStockAvailability(params: {
 }
 
 export type ExpiryAlertLevel = 'expired' | 'expiring_soon' | 'ok';
+export type ExpiryBucketKey = 'expired' | 'due_1d' | 'due_7d' | 'due_14d' | 'due_30d' | 'safe';
+export type ExpiryCategoryFilter = 'all' | ExpiryBucketKey;
+
+export const DEFAULT_EXPIRY_WARNING_THRESHOLDS = [1, 7, 14, 30] as const;
 
 export interface ExpiryStatusResult {
   level: ExpiryAlertLevel;
   daysUntilExpiry: number;
   matchedThresholdDays: number | null;
+}
+
+export function normalizeExpiryWarningThresholds(days?: readonly number[]): number[] {
+  const unique = Array.from(
+    new Set(
+      (days ?? DEFAULT_EXPIRY_WARNING_THRESHOLDS).filter(
+        (d) => Number.isInteger(d) && d >= 1 && d <= 365,
+      ),
+    ),
+  ).sort((a, b) => a - b);
+
+  return unique.length > 0 ? unique : [...DEFAULT_EXPIRY_WARNING_THRESHOLDS];
+}
+
+/**
+ * Classifies days-until-expiry into the 5 canonical StockWise M4 Phase 2 alert buckets
+ * (`expired`, `due_1d`, `due_7d`, `due_14d`, `due_30d`) plus `safe` (> 30 days).
+ */
+export function classifyExpiryBucket(daysUntilExpiry: number): ExpiryBucketKey {
+  if (daysUntilExpiry < 0) return 'expired';
+  if (daysUntilExpiry <= 1) return 'due_1d';
+  if (daysUntilExpiry <= 7) return 'due_7d';
+  if (daysUntilExpiry <= 14) return 'due_14d';
+  if (daysUntilExpiry <= 30) return 'due_30d';
+  return 'safe';
+}
+
+/**
+ * Exclusive category filter sharing the canonical classification of `classifyExpiryBucket()`:
+ * - `expired`: daysUntilExpiry < 0
+ * - `due_1d`:  0 <= daysUntilExpiry <= 1  (Today–1 day)
+ * - `due_7d`:  2 <= daysUntilExpiry <= 7  (2–7 days)
+ * - `due_14d`: 8 <= daysUntilExpiry <= 14 (8–14 days)
+ * - `due_30d`: 15 <= daysUntilExpiry <= 30 (15–30 days)
+ * - `safe`:    daysUntilExpiry > 30
+ *
+ * Every positive-quantity batch belongs to exactly one exclusive bucket.
+ */
+export function matchesExpiryCategory(
+  daysUntilExpiry: number,
+  category: ExpiryCategoryFilter,
+): boolean {
+  if (category === 'all') {
+    return true;
+  }
+  return classifyExpiryBucket(daysUntilExpiry) === category;
+}
+
+/**
+ * Deterministic FEFO comparator matching PostgreSQL `rpc_create_and_post_inventory_transaction`:
+ * `expiryDate ASC`, tie-break by `receivedAt ASC`, then `batchId ASC`.
+ */
+export function compareFefoBatches(
+  a: { expiryDate: string; receivedAt: string; batchId: string },
+  b: { expiryDate: string; receivedAt: string; batchId: string },
+): number {
+  if (a.expiryDate !== b.expiryDate) {
+    return a.expiryDate < b.expiryDate ? -1 : 1;
+  }
+  if (a.receivedAt !== b.receivedAt) {
+    return a.receivedAt < b.receivedAt ? -1 : 1;
+  }
+  if (a.batchId !== b.batchId) {
+    return a.batchId < b.batchId ? -1 : 1;
+  }
+  return 0;
 }
 
 /**
@@ -316,6 +386,7 @@ export function evaluateExpiryStatus(params: {
   }
 
   const daysUntilExpiry = Math.round((expiryMs - todayMs) / 86_400_000);
+
   if (daysUntilExpiry < 0) {
     return {
       level: 'expired',
@@ -324,9 +395,7 @@ export function evaluateExpiryStatus(params: {
     };
   }
 
-  const thresholds = [...(params.warningThresholdsDays ?? [30, 14, 7, 1])]
-    .filter((d) => Number.isInteger(d) && d >= 0)
-    .sort((a, b) => a - b);
+  const thresholds = normalizeExpiryWarningThresholds(params.warningThresholdsDays);
 
   for (const threshold of thresholds) {
     if (daysUntilExpiry <= threshold) {

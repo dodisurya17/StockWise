@@ -10,6 +10,7 @@ export type NavIconName =
   | 'clipboard-check'
   | 'history'
   | 'truck'
+  | 'calendar-clock'
   | 'bar-chart-3'
   | 'settings';
 
@@ -36,6 +37,7 @@ export const APP_ROUTES = {
   stockOpname: '/stock-opname',
   stockHistory: '/stock-history',
   suppliers: '/suppliers',
+  expiry: '/expiry',
   reports: '/reports',
   settings: '/settings',
 } as const;
@@ -105,6 +107,14 @@ export const MAIN_NAV_ITEMS: readonly NavItemConfig[] = [
     labelKey: 'nav.stockHistory',
     icon: 'history',
     group: 'operations',
+  },
+  {
+    id: 'expiry',
+    href: APP_ROUTES.expiry,
+    labelKey: 'nav.expiryAlerts',
+    icon: 'calendar-clock',
+    group: 'operations',
+    requiredFeature: 'expiry_tracking',
   },
   {
     id: 'reports',

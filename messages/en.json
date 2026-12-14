@@ -30,6 +30,7 @@
     "adjustments": "Stock Adjustments",
     "stockOpname": "Stock Opname",
     "stockHistory": "Stock History",
+    "expiryAlerts": "Expiry Alerts",
     "reports": "Reports",
     "settings": "Settings",
     "login": "Sign In",
@@ -241,7 +242,11 @@
     "inventoryValuation": "Estimated Inventory Value",
     "valuationHelper": "Based on moving weighted average cost (not a profit/loss report)",
     "expiryAlerts": "Expiry Alerts",
-    "expiryAlertsHelper": "{expired} expired · {soon} expiring soon",
+    "expiryAlertsHelper": "{expired} expired · {soon} within {days}d warning window",
+    "expiryWidgetTitle": "Upcoming & Expired Batches",
+    "expiryWidgetSubtitle": "Exclusive expiry buckets (expired through 30 days ahead)",
+    "expiryWidgetEmpty": "No expired or expiring batches within the next 30 days.",
+    "expiryWidgetViewAll": "View Expiry Alerts",
     "quickActions": "Quick Actions",
     "movementChartTitle": "Stock Movement Trend (Last 14 Days)",
     "movementChartDescription": "Daily incoming vs outgoing movement rows grouped in business timezone.",
@@ -410,6 +415,10 @@
     "directionOut": "- Decrease",
     "batchNumber": "Batch Number",
     "batchSelect": "Select Batch",
+    "expiredDisposalNote": "Expired disposal records an audited Stock Out transaction (reason: Expired) for an explicitly selected expired batch without deleting ledger history.",
+    "disposalBatchSelect": "Expired Batch to Dispose",
+    "selectExpiredBatchPlaceholder": "Select an expired batch...",
+    "noExpiredBatchesAvailable": "No expired batches with positive stock are available for this product.",
     "expiryDate": "Expiry Date",
     "manufacturedDate": "Manufactured Date",
     "previewBaseQty": "Estimated conversion: {qty} {unit}",
@@ -621,6 +630,10 @@
     "duplicateConversion": "A conversion for this unit already exists on this product.",
     "insufficientStock": "Insufficient stock to complete this transaction.",
     "expiredBatchBlocked": "Expired batches cannot be allocated for normal Stock Out. Use the 'Expired' reason for disposal.",
+    "expiredDisposalBatchRequired": "An explicitly selected expired batch is required for expired disposal.",
+    "expiredDisposalNotExpired": "Only genuinely expired batches (before today's business date) can be disposed with the Expired reason.",
+    "expiredDisposalProductNotTracked": "Expired disposal is only allowed for products with expiry tracking enabled.",
+    "expiredDisposalStockOutOnly": "The Expired reason code is only permitted for Stock Out transactions.",
     "defaultUnitProtected": "This unit is currently selected as the business default unit. Select another active default unit first.",
     "reversalNegativeValuation": "Reversal rejected because it would result in negative inventory valuation.",
     "reversalZeroQtyResidual": "Reversal rejected because zero quantity would leave a non-zero valuation residual.",
@@ -687,6 +700,10 @@
       "title": "Stock History",
       "description": "Inspect the append-only, auditable stock movement ledger."
     },
+    "expiry": {
+      "title": "Expiry Alerts",
+      "description": "Monitor expired and near-expiry product batches in business timezone and record audited disposals."
+    },
     "reports": {
       "title": "Reports",
       "description": "Review current stock, low stock, movements, and inventory valuation."
@@ -704,5 +721,54 @@
       "title": "Initial Business Setup",
       "description": "Complete your business profile, preferences, default unit, and V1 feature choices before starting."
     }
+  },
+  "expiry": {
+    "featureDisabledTitle": "Expiry Alerts Unavailable",
+    "featureDisabledDescription": "Expiry Tracking is currently disabled. Enable it in Settings -> Feature Management to monitor batch expiries and record expired stock disposals.",
+    "businessDateCaption": "Evaluated against business date {date} ({timezone}).",
+    "summary": {
+      "expired": "Expired",
+      "due1d": "Today–1 day",
+      "due7d": "2–7 days",
+      "due14d": "8–14 days",
+      "due30d": "15–30 days",
+      "expiredValueHelper": "Est. expired value: {value}"
+    },
+    "tabs": {
+      "all": "All Batches",
+      "expired": "Expired",
+      "due_1d": "Today–1 day",
+      "due_7d": "2–7 days",
+      "due_14d": "8–14 days",
+      "due_30d": "15–30 days",
+      "safe": "> 30 days"
+    },
+    "searchPlaceholder": "Search product name, SKU, or batch number...",
+    "batchQuantity": "Batch Stock",
+    "estimatedValue": "Est. Value",
+    "statusToday": "Expires today",
+    "statusTomorrow": "Expires tomorrow",
+    "statusDaysRemaining": "{days}d left",
+    "statusExpiredDaysAgo": "Expired {days}d ago",
+    "viewProduct": "Product",
+    "viewBatch": "Batch Detail",
+    "disposeExpired": "Dispose Expired",
+    "openInStockOut": "Open in Stock Out",
+    "emptyTitle": "No active expiry-tracked batches",
+    "emptyDescription": "Record Stock In for expiry-tracked products to see batch expiry alerts here.",
+    "emptyFilterTitle": "No matching batches",
+    "emptyFilterDescription": "Try another expiry category or search term.",
+    "disposalDialogTitle": "Record Expired Stock Disposal",
+    "disposalDialogDescription": "Posts an authoritative Stock Out transaction with reason_code=expired for this exact batch. Ledger history is preserved.",
+    "disposalQuantityLabel": "Disposal Quantity ({unit})",
+    "disposalQuantityHelper": "Maximum available in this batch: {available} {unit}",
+    "disposalNotesLabel": "Disposal Notes",
+    "disposalNotesPlaceholder": "Example: Removed expired stock from shelf",
+    "disposalSubmit": "Post Expired Disposal",
+    "disposalSubmitting": "Posting disposal...",
+    "disposalSuccess": "Expired disposal posted as {number}.",
+    "disposalMaintenanceLocked": "Disposal is temporarily locked while maintenance mode is active or unverified.",
+    "disposalExceedsBatch": "Disposal quantity cannot exceed the available batch balance.",
+    "disposalInvalidQty": "Enter a valid positive disposal quantity."
   }
 }

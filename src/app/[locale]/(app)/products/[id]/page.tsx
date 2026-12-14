@@ -13,10 +13,14 @@ export const dynamic = 'force-dynamic';
 
 export default async function ProductDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string; id: string }>;
+  searchParams: Promise<{ batch?: string }>;
 }) {
   const { locale, id } = await params;
+  const sp = await searchParams;
+  const highlightedBatchId = sp.batch ?? undefined;
   const [context, t] = await Promise.all([
     requirePageAppContext(locale),
     getTranslations({ locale }),
@@ -218,6 +222,7 @@ export default async function ProductDetailPage({
         })}
         currencyCode={context.settings.currencyCode}
         timezone={context.settings.timezone}
+        highlightedBatchId={highlightedBatchId}
       />
     </div>
   );
