@@ -11,6 +11,7 @@ export type NavIconName =
   | 'history'
   | 'truck'
   | 'calendar-clock'
+  | 'file-spreadsheet'
   | 'bar-chart-3'
   | 'settings';
 
@@ -38,6 +39,7 @@ export const APP_ROUTES = {
   stockHistory: '/stock-history',
   suppliers: '/suppliers',
   expiry: '/expiry',
+  importExport: '/import-export',
   reports: '/reports',
   settings: '/settings',
 } as const;
@@ -115,6 +117,14 @@ export const MAIN_NAV_ITEMS: readonly NavItemConfig[] = [
     icon: 'calendar-clock',
     group: 'operations',
     requiredFeature: 'expiry_tracking',
+  },
+  {
+    id: 'import-export',
+    href: APP_ROUTES.importExport,
+    labelKey: 'nav.importExport',
+    icon: 'file-spreadsheet',
+    group: 'operations',
+    requiredFeature: 'import_export',
   },
   {
     id: 'reports',

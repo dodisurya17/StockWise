@@ -51,7 +51,8 @@
       "collapse": "Ciutkan sidebar",
       "expand": "Perluas sidebar",
       "navigationAriaLabel": "Navigasi utama"
-    }
+    },
+    "importExport": "Impor & Ekspor"
   },
   "common": {
     "save": "Simpan",
@@ -723,6 +724,10 @@
     "setup": {
       "title": "Penyiapan Awal Bisnis",
       "description": "Lengkapi profil usaha, preferensi, satuan default, dan fitur V1 sebelum mulai menggunakan StockWise."
+    },
+    "importExport": {
+      "title": "Impor & Ekspor Data",
+      "description": "Impor produk atau stok awal dari file CSV/XLSX, dengan pemeriksaan keamanan file dan tanpa menimpa data yang sudah ada."
     }
   },
   "expiry": {
@@ -841,5 +846,69 @@
     "alreadyClassified": "Barcode ini sudah memiliki simbologi dan tidak dapat diubah dari sini.",
     "archivedNoStock": "Produk {name} ({sku}) diarsipkan dan tidak memiliki stok, sehingga tidak dapat dipakai pada transaksi ini.",
     "scannedProductOutsideList": "Hasil pindai: produk ini ditemukan, tetapi tidak termuat pada daftar yang sedang ditampilkan."
+  },
+  "importExport": {
+    "featureDisabledTitle": "Fitur Impor & Ekspor belum aktif",
+    "featureDisabledDescription": "Aktifkan fitur Impor & Ekspor di Pengaturan > Modul untuk mengimpor produk atau stok awal dari file CSV/XLSX.",
+    "importTitle": "Impor Data",
+    "importDescription": "Pilih jenis data, lalu periksa file Anda. Data yang sudah ada tidak pernah ditimpa; SKU atau barcode duplikat ditolak.",
+    "typeLegend": "Jenis impor",
+    "types": {
+      "products": {
+        "title": "Produk",
+        "description": "Tambah produk baru beserta barcode dan simbologinya.",
+        "required": "Kolom wajib: product_name, sku, base_unit, minimum_stock, tracks_expiry",
+        "optional": "Kolom opsional: barcode, barcode_symbology, category, description, purchase_price, selling_price"
+      },
+      "opening_stock": {
+        "title": "Stok Awal",
+        "description": "Catat stok awal produk yang sudah ada melalui mesin inventaris.",
+        "required": "Kolom wajib: sku, quantity, unit, unit_cost",
+        "optional": "Kolom opsional: batch_number, expiry_date (wajib untuk produk berkedaluwarsa), manufactured_date"
+      }
+    },
+    "limitsTitle": "Batas dan format yang diterima",
+    "limitFileSize": "Ukuran file maksimal {size}",
+    "limitRows": "Maksimal {rows} baris data per file",
+    "limitFormats": "Hanya .csv (UTF-8) dan .xlsx",
+    "limitRejected": "File .xls, .xlsm (makro), terenkripsi, atau rusak ditolak",
+    "precheckTitle": "Periksa file",
+    "precheckNotice": "Pemeriksaan ini hanya berjalan di peramban Anda dan tidak mengunggah apa pun. Server tetap memvalidasi ulang setiap file dan setiap baris sebelum data diimpor (tahap berikutnya).",
+    "fileLabel": "File CSV atau XLSX",
+    "fileHint": "Pilih satu file .csv atau .xlsx.",
+    "noFileSelected": "Belum ada file dipilih.",
+    "checkButton": "Periksa File",
+    "checking": "Memeriksa...",
+    "selectedFile": "File terpilih: {name} ({size})",
+    "resultOkTitle": "File lolos pemeriksaan awal",
+    "resultOkDetail": "Format terdeteksi: {format}. Ukuran: {size}.",
+    "resultRejectedTitle": "File ditolak",
+    "formatCsv": "CSV (UTF-8)",
+    "formatXlsx": "XLSX",
+    "rejection": {
+      "invalid_filename": "Nama file tidak valid (kosong, terlalu panjang, atau memuat karakter terlarang).",
+      "unsupported_extension": "Format file tidak didukung. Gunakan .csv atau .xlsx.",
+      "legacy_xls_extension": "File Excel lama (.xls) tidak didukung. Simpan ulang sebagai .xlsx atau .csv.",
+      "macro_enabled_extension": "File dengan makro (.xlsm) tidak didukung. Simpan sebagai .xlsx tanpa makro atau .csv.",
+      "empty_file": "File kosong.",
+      "file_too_large": "File melebihi batas ukuran {limit}.",
+      "content_extension_mismatch": "Isi file tidak sesuai dengan ekstensinya.",
+      "csv_invalid_utf8": "File CSV bukan UTF-8 yang valid. Simpan ulang dengan encoding UTF-8.",
+      "csv_utf16_encoding": "File CSV memakai encoding UTF-16/UTF-32. Simpan ulang dengan encoding UTF-8.",
+      "csv_binary_content": "File ini memuat data biner, bukan teks CSV.",
+      "xlsx_not_zip": "File bukan XLSX yang valid (bukan arsip ZIP).",
+      "xlsx_legacy_ole2": "File berformat Excel lama atau terenkripsi. Simpan sebagai .xlsx tanpa kata sandi.",
+      "xlsx_zip_malformed": "Struktur arsip XLSX rusak atau tidak lengkap.",
+      "xlsx_zip64_unsupported": "Arsip XLSX terlalu besar atau memakai format ZIP64 yang tidak didukung.",
+      "xlsx_encrypted": "File XLSX terenkripsi atau dilindungi kata sandi tidak didukung.",
+      "xlsx_unsupported_compression": "Arsip XLSX memakai metode kompresi yang tidak didukung.",
+      "xlsx_too_many_entries": "Arsip XLSX memuat terlalu banyak bagian.",
+      "xlsx_bomb": "Arsip XLSX ditolak karena rasio atau ukuran dekompresinya tidak wajar.",
+      "xlsx_unsafe_path": "Arsip XLSX memuat nama bagian yang tidak aman.",
+      "xlsx_duplicate_entry": "Arsip XLSX memuat bagian ganda.",
+      "xlsx_macro_content": "File XLSX memuat makro/VBA atau kontrol ActiveX yang tidak didukung.",
+      "xlsx_embedded_objects": "File XLSX memuat objek tersemat yang tidak didukung.",
+      "xlsx_missing_parts": "File XLSX tidak memuat bagian wajib (workbook atau lembar kerja)."
+    }
   }
 }

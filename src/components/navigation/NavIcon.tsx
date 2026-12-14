@@ -4,6 +4,7 @@ import {
   BarChart3,
   CalendarClock,
   ClipboardCheck,
+  FileSpreadsheet,
   FolderTree,
   History,
   LayoutDashboard,
@@ -26,6 +27,7 @@ const ICON_MAP: Record<NavIconName, typeof LayoutDashboard> = {
   history: History,
   truck: Truck,
   'calendar-clock': CalendarClock,
+  'file-spreadsheet': FileSpreadsheet,
   'bar-chart-3': BarChart3,
   settings: Settings,
 };

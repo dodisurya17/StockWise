@@ -43,11 +43,12 @@ SELECT is(
   (SELECT allowed_mime_types FROM storage.buckets WHERE id = 'stockwise-temp'),
   ARRAY[
     'text/csv',
+    'application/vnd.ms-excel',
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     'application/zip',
     'application/x-zip-compressed'
   ]::text[],
-  'Bucket stockwise-temp allows only CSV, official XLSX, and ZIP MIME types'
+  'Bucket stockwise-temp allows only CSV (incl. the MIME type browsers assign to .csv), official XLSX, and ZIP MIME types'
 );
 
 SELECT is(

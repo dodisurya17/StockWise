@@ -51,7 +51,8 @@
       "collapse": "Collapse sidebar",
       "expand": "Expand sidebar",
       "navigationAriaLabel": "Primary navigation"
-    }
+    },
+    "importExport": "Import & Export"
   },
   "common": {
     "save": "Save",
@@ -723,6 +724,10 @@
     "setup": {
       "title": "Initial Business Setup",
       "description": "Complete your business profile, preferences, default unit, and V1 feature choices before starting."
+    },
+    "importExport": {
+      "title": "Import & Export",
+      "description": "Import products or opening stock from CSV/XLSX files, with file-safety checks and without overwriting existing data."
     }
   },
   "expiry": {
@@ -841,5 +846,69 @@
     "alreadyClassified": "This barcode already has a symbology and cannot be changed here.",
     "archivedNoStock": "Product {name} ({sku}) is archived and has no stock, so it cannot be used in this transaction.",
     "scannedProductOutsideList": "Scan result: this product was found but is not part of the list currently loaded."
+  },
+  "importExport": {
+    "featureDisabledTitle": "Import & Export is not enabled",
+    "featureDisabledDescription": "Enable Import & Export under Settings > Modules to import products or opening stock from CSV/XLSX files.",
+    "importTitle": "Import Data",
+    "importDescription": "Choose a data type, then check your file. Existing data is never overwritten; duplicate SKUs or barcodes are rejected.",
+    "typeLegend": "Import type",
+    "types": {
+      "products": {
+        "title": "Products",
+        "description": "Add new products together with their barcodes and symbologies.",
+        "required": "Required columns: product_name, sku, base_unit, minimum_stock, tracks_expiry",
+        "optional": "Optional columns: barcode, barcode_symbology, category, description, purchase_price, selling_price"
+      },
+      "opening_stock": {
+        "title": "Opening Stock",
+        "description": "Record opening stock for existing products through the inventory engine.",
+        "required": "Required columns: sku, quantity, unit, unit_cost",
+        "optional": "Optional columns: batch_number, expiry_date (required for expiry-tracked products), manufactured_date"
+      }
+    },
+    "limitsTitle": "Accepted formats and limits",
+    "limitFileSize": "Maximum file size {size}",
+    "limitRows": "Maximum {rows} data rows per file",
+    "limitFormats": ".csv (UTF-8) and .xlsx only",
+    "limitRejected": ".xls, .xlsm (macro), encrypted or corrupted files are rejected",
+    "precheckTitle": "Check file",
+    "precheckNotice": "This check runs only in your browser and uploads nothing. The server still re-validates every file and every row before any data is imported (next step).",
+    "fileLabel": "CSV or XLSX file",
+    "fileHint": "Choose one .csv or .xlsx file.",
+    "noFileSelected": "No file selected.",
+    "checkButton": "Check File",
+    "checking": "Checking...",
+    "selectedFile": "Selected file: {name} ({size})",
+    "resultOkTitle": "File passed the pre-check",
+    "resultOkDetail": "Detected format: {format}. Size: {size}.",
+    "resultRejectedTitle": "File rejected",
+    "formatCsv": "CSV (UTF-8)",
+    "formatXlsx": "XLSX",
+    "rejection": {
+      "invalid_filename": "The file name is not valid (empty, too long, or contains forbidden characters).",
+      "unsupported_extension": "This file format is not supported. Use .csv or .xlsx.",
+      "legacy_xls_extension": "Legacy Excel files (.xls) are not supported. Re-save as .xlsx or .csv.",
+      "macro_enabled_extension": "Macro-enabled files (.xlsm) are not supported. Save as a macro-free .xlsx or .csv.",
+      "empty_file": "The file is empty.",
+      "file_too_large": "The file exceeds the {limit} size limit.",
+      "content_extension_mismatch": "The file content does not match its extension.",
+      "csv_invalid_utf8": "The CSV file is not valid UTF-8. Re-save it with UTF-8 encoding.",
+      "csv_utf16_encoding": "The CSV file uses UTF-16/UTF-32 encoding. Re-save it with UTF-8 encoding.",
+      "csv_binary_content": "This file contains binary data, not CSV text.",
+      "xlsx_not_zip": "This is not a valid XLSX file (it is not a ZIP archive).",
+      "xlsx_legacy_ole2": "This file is in the legacy Excel format or is encrypted. Save it as a password-free .xlsx.",
+      "xlsx_zip_malformed": "The XLSX archive structure is damaged or incomplete.",
+      "xlsx_zip64_unsupported": "The XLSX archive is too large or uses the unsupported ZIP64 format.",
+      "xlsx_encrypted": "Encrypted or password-protected XLSX files are not supported.",
+      "xlsx_unsupported_compression": "The XLSX archive uses an unsupported compression method.",
+      "xlsx_too_many_entries": "The XLSX archive contains too many parts.",
+      "xlsx_bomb": "The XLSX archive was rejected because its decompression ratio or size is not plausible.",
+      "xlsx_unsafe_path": "The XLSX archive contains an unsafe part name.",
+      "xlsx_duplicate_entry": "The XLSX archive contains a duplicate part.",
+      "xlsx_macro_content": "The XLSX file contains unsupported macros/VBA or ActiveX controls.",
+      "xlsx_embedded_objects": "The XLSX file contains unsupported embedded objects.",
+      "xlsx_missing_parts": "The XLSX file is missing required parts (workbook or worksheet)."
+    }
   }
 }

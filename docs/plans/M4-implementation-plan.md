@@ -751,3 +751,44 @@ Milestone 4 is complete **only when ALL criteria below pass**:
   - `npm run test:e2e` (desktop + `360px` mobile overflow checks across new M4 routes, 0 failures)
   - `git diff --check` clean; 0 M1–M3 migrations modified.
 - [ ] Final READ-ONLY M4 audit completed and `docs/reports/M4-implementation-report.md` written before commit.
+
+---
+
+## 10. Module 3 (Import & Export) - Owner Decisions and Phase 4A Record
+
+> Added at the Phase 4A checkpoint. Where this section differs from §3.3 / §7 (e.g. migration numbering, pgTAP file names), **this section and the repository's actual migration sequence win**. Next free migration after `20261214000090` is `20261214000100_...`; next free pgTAP suite number is `14`.
+
+### 10.1 Approved decisions
+
+1. **MIME policy.** `application/vnd.ms-excel` is added to the `stockwise-temp` allow-list (migration `20261214000090_stockwise_temp_csv_mime.sql`) because browsers label `.csv` that way. **MIME is not a security boundary.** The server independently validates extension (`.csv` / `.xlsx` only), actual content, strict UTF-8 for CSV, XLSX ZIP structure and required parts, macro / embedded-object / encrypted rejection, and size / entry / ratio limits. `.xls`, `.xlsm` and everything else stay rejected. `application/octet-stream` and macro-enabled workbook MIME types remain disallowed.
+2. **`created_transaction_id`.** Add a nullable `created_transaction_id` to `private.import_job_rows`, a correctly typed FK to `public.inventory_transactions(id)`, **no cascading deletion**, correct across retries, and several batch rows may share one transaction. (4B)
+3. **Opening Stock grouping.** Group rows by product; one inventory-engine transaction per product containing all of its batch allocations; one logical idempotency key per import job + product group; batch rows ordered stably **before** the payload hash; each product group is atomic and one group's failure never aborts the others; errors map back to original source rows; duplicate-opening-stock prevention and ledger invariants preserved. (4D)
+4. **`barcode_symbology` column (Products).** Optional. Allowed: `EAN_13, EAN_8, UPC_A, UPC_E, EAN_UPC, CODE_128, UNKNOWN`; blank/missing -> `UNKNOWN`; **never inferred** from digit count or check digit; reuses the Phase 3 validation and the PostgreSQL trigger; leading zeros and exact case preserved. Secondary barcodes (extra `product_barcodes` rows) must **not** be silently dropped from exports, and a lossless round-trip must not be claimed if the format cannot preserve them. (4C/4E)
+5. **Checkpoints.** 4A Foundation & gates -> 4B Database & import infrastructure -> 4C Products import -> 4D Opening Stock import -> 4E Export & final verification. Each ends with tests, a scoped review and a report; no automatic commits or pushes.
+
+### 10.2 Phase 4A delivered
+
+`/import-export` route (`APP_ROUTES.importExport`), nav entry gated by `import_export`, ID/EN localization, Owner-only page with a server-side feature gate, a dependency-free file validator (`src/lib/import-export/file-validation.ts`) shared by browser and server, a **non-authoritative** local pre-check UI, and the storage MIME migration. No RPCs, no import execution and no export yet.
+
+### 10.3 Library gate results (pinned exactly)
+
+| Package            | Version | Role                  |
+| ------------------ | ------- | --------------------- |
+| `papaparse`        | 5.7.1   | CSV parsing (browser) |
+| `@types/papaparse` | 5.5.2   | types (dev)           |
+| `read-excel-file`  | 9.3.20  | XLSX reading          |
+| `write-excel-file` | 4.1.1   | XLSX writing          |
+
+Selection rule: versions at least 14 days old (a same-day `papaparse` 5.7.2 and `write-excel-file` 4.1.14-4.1.16 were skipped). Transitives: `fflate 0.8.4`, `saxen 11.2.0`, `unzipper-esm 0.13.3`, `worker-f 0.1.26`, `node-int64 0.4.0`. No install scripts; `npm audit` and `--omit=dev` report 0 vulnerabilities. Next.js 16.5.1 builds each library into its own lazy client chunk, absent from the entry and other pages' manifests.
+
+**Findings that bind later checkpoints**
+
+- `read-excel-file` accepts an `.xlsx` containing `xl/vbaProject.bin`. **Libraries do not reject macros**, so the custom validator is mandatory and must run before any parse.
+- `read-excel-file` **trims leading/trailing whitespace on read** even though the writer emits `xml:space="preserve"`. Do not claim XLSX preserves surrounding whitespace.
+- `write-excel-file` requires an explicit `dateFormat` for `Date` cells (`{ dateFormat: 'yyyy-mm-dd' }`) - keep it; it prevents silent locale-dependent dates.
+- `papaparse` needs `delimiter: ','` pinned (auto-detect reports `UndetectableDelimiter` on two-column input) and `skipEmptyLines: true` (a trailing newline yields a phantom empty row).
+- XLSX validation reads ZIP headers only and never inflates. Declared sizes are bounded but are declarations; the 10,000-row cap and parser memory must still be enforced where the data is actually read. A 10k-row workbook measured ~442 KB, ~+21 MB heap, ~1.3 s round-trip.
+
+### 10.4 Carry-forward for 4B+
+
+`import_jobs` tables are not covered by the maintenance trigger, so each import RPC must call `private.assert_not_in_maintenance()` explicitly; import RPCs must call `private.require_owner()` and `private.is_feature_enabled('import_export')`; `authenticated` is SELECT-only on `import_jobs`; upload-url / validate-file route handlers depend on `import_jobs` (4B).
