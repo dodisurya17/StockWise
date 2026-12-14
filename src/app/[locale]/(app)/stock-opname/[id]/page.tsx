@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { StockCountWorkspace } from '@/components/stock-opname/StockCountWorkspace';
 import { Button } from '@/components/ui/button';
 import { Link } from '@/lib/i18n/navigation';
-import { requireAuthenticatedAppContext } from '@/lib/queries/app-context';
+import { requirePageAppContext } from '@/lib/queries/app-context';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +16,7 @@ export default async function StockOpnameDetailPage({
 }) {
   const { locale, id } = await params;
   const [context, t] = await Promise.all([
-    requireAuthenticatedAppContext(),
+    requirePageAppContext(locale),
     getTranslations({ locale }),
   ]);
 

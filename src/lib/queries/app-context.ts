@@ -2,7 +2,12 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AppLocale } from '@/lib/constants/app';
 import { APP_ROUTES } from '@/lib/constants/navigation';
-import type { V1FeatureKey } from '@/lib/constants/features';
+import {
+  type SystemOperationStatus,
+  UNAVAILABLE_SYSTEM_OPERATION_STATUS,
+  type V1FeatureKey,
+  parseSystemOperationStatus,
+} from '@/lib/constants/features';
 import { redirect } from '@/lib/i18n/navigation';
 import {
   type AuthenticatedOwnerContext,
@@ -43,6 +48,7 @@ export interface ShellContextData {
   timezone: string;
   locationName: string;
   enabledFeatures: Record<V1FeatureKey, boolean>;
+  maintenance: SystemOperationStatus;
 }
 
 export interface AuthenticatedAppContext {
@@ -50,6 +56,7 @@ export interface AuthenticatedAppContext {
   settings: BusinessSettingsView;
   location: DefaultLocationView;
   enabledFeatures: Record<V1FeatureKey, boolean>;
+  maintenance: SystemOperationStatus;
   shell: ShellContextData;
 }
 
@@ -65,7 +72,7 @@ export async function loadAppContextForOwner(
 ): Promise<AuthenticatedAppContext> {
   const supabase: SupabaseClient<Database> = owner.supabase;
 
-  const [settingsRes, locationRes, flagsRes] = await Promise.all([
+  const [settingsRes, locationRes, flagsRes, maintenanceRes] = await Promise.all([
     supabase
       .from('business_settings')
       .select(
@@ -80,6 +87,10 @@ export async function loadAppContextForOwner(
       .eq('is_active', true)
       .single(),
     supabase.from('feature_flags').select('feature_key, enabled'),
+    Promise.resolve(supabase.rpc('rpc_get_system_operation_status')).catch(() => ({
+      data: null,
+      error: { message: 'maintenance_status_unavailable' },
+    })),
   ]);
 
   const rawSettings = settingsRes.data;
@@ -119,11 +130,16 @@ export async function loadAppContextForOwner(
     }
   }
 
+  const maintenance: SystemOperationStatus = maintenanceRes.error
+    ? UNAVAILABLE_SYSTEM_OPERATION_STATUS
+    : parseSystemOperationStatus(maintenanceRes.data);
+
   return {
     owner,
     settings,
     location,
     enabledFeatures,
+    maintenance,
     shell: {
       ownerName: owner.profile.fullName,
       ownerEmail: owner.user.email ?? '',
@@ -133,6 +149,7 @@ export async function loadAppContextForOwner(
       timezone: settings.timezone,
       locationName: location.name,
       enabledFeatures,
+      maintenance,
     },
   };
 }

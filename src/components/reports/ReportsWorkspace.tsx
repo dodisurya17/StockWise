@@ -1,12 +1,12 @@
 'use client';
 
 import * as React from 'react';
-import { BarChart3, Printer } from 'lucide-react';
+import { BarChart3, Lock, Printer } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { DateRangePicker } from '@/components/shared/DateRangePicker';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { StatusBadge } from '@/components/shared/StatusBadge';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -66,6 +66,7 @@ export interface ReportsWorkspaceProps {
   to: string;
   includeArchived: boolean;
   expiryTrackingEnabled: boolean;
+  expiryReportBlocked?: boolean;
   currencyCode: string;
   timezone: string;
   products: ProductStockSnapshot[];
@@ -80,6 +81,7 @@ export function ReportsWorkspace({
   to,
   includeArchived,
   expiryTrackingEnabled,
+  expiryReportBlocked = false,
   currencyCode,
   timezone,
   products,
@@ -374,7 +376,32 @@ export function ReportsWorkspace({
 
       {/* Expiry Report */}
       {activeReport === 'expiry' ? (
-        expiryBatches.length === 0 ? (
+        !expiryTrackingEnabled || expiryReportBlocked ? (
+          <Card data-testid="expiry-report-feature-disabled">
+            <CardContent className="space-y-4 p-6">
+              <Alert variant="warning" role="status">
+                <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <div>
+                  <AlertTitle>{t('reports.expiryDisabledTitle')}</AlertTitle>
+                  <AlertDescription>{t('reports.expiryDisabledDescription')}</AlertDescription>
+                </div>
+              </Alert>
+              <div className="flex flex-wrap gap-2">
+                <Button asChild size="sm">
+                  <Link href="/settings?tab=modules">{t('reports.manageFeaturesCta')}</Link>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => navigate({ report: 'current_stock' })}
+                >
+                  {t('reports.backToCurrentStock')}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        ) : expiryBatches.length === 0 ? (
           <EmptyState
             icon={<BarChart3 className="h-5 w-5" aria-hidden="true" />}
             title={t('states.emptyTitle')}

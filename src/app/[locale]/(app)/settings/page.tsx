@@ -1,18 +1,38 @@
 import { getTranslations } from 'next-intl/server';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { SettingsWorkspace } from '@/components/settings/SettingsWorkspace';
+import { type SettingsTabKey, SettingsWorkspace } from '@/components/settings/SettingsWorkspace';
 import type { BusinessType, UnitDimension } from '@/lib/constants/presets';
-import { requireAuthenticatedAppContext } from '@/lib/queries/app-context';
+import { requirePageAppContext } from '@/lib/queries/app-context';
 import { createSignedImageUrl } from '@/lib/storage/images-server';
 
 export const dynamic = 'force-dynamic';
 
-export default async function SettingsPage({ params }: { params: Promise<{ locale: string }> }) {
+const VALID_SETTINGS_TABS: readonly SettingsTabKey[] = [
+  'business',
+  'preferences',
+  'inventory',
+  'account',
+  'modules',
+];
+
+export default async function SettingsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const { locale } = await params;
+  const sp = await searchParams;
   const [context, t] = await Promise.all([
-    requireAuthenticatedAppContext(),
+    requirePageAppContext(locale),
     getTranslations({ locale }),
   ]);
+
+  const initialTab: SettingsTabKey =
+    sp.tab && VALID_SETTINGS_TABS.includes(sp.tab as SettingsTabKey)
+      ? (sp.tab as SettingsTabKey)
+      : 'business';
 
   const [unitsRes, logoUrl] = await Promise.all([
     context.owner.supabase
@@ -60,6 +80,8 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
         }}
         units={units}
         enabledFeatures={context.enabledFeatures}
+        maintenance={context.maintenance}
+        initialTab={initialTab}
       />
     </div>
   );

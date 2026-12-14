@@ -1193,6 +1193,7 @@ export type Database = {
         };
         Returns: Json;
       };
+      rpc_get_system_operation_status: { Args: Record<PropertyKey, never>; Returns: Json };
       rpc_post_stock_count: {
         Args: { p_idempotency_key: string; p_notes?: string; p_stock_count_id: string };
         Returns: Json;

@@ -1,14 +1,14 @@
 import { getTranslations } from 'next-intl/server';
 import { CategoryManager } from '@/components/categories/CategoryManager';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { requireAuthenticatedAppContext } from '@/lib/queries/app-context';
+import { requirePageAppContext } from '@/lib/queries/app-context';
 
 export const dynamic = 'force-dynamic';
 
 export default async function CategoriesPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   const [context, t] = await Promise.all([
-    requireAuthenticatedAppContext(),
+    requirePageAppContext(locale),
     getTranslations({ locale }),
   ]);
 

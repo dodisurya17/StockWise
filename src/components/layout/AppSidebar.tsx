@@ -6,7 +6,13 @@ import { NavIcon } from '@/components/navigation/NavIcon';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { MAIN_NAV_ITEMS, type NavGroupKey, type NavItemConfig } from '@/lib/constants/navigation';
+import {
+  MAIN_NAV_ITEMS,
+  type NavGroupKey,
+  type NavItemConfig,
+  filterNavItemsByFeatures,
+} from '@/lib/constants/navigation';
+import type { V1FeatureKey } from '@/lib/constants/features';
 import { Link, usePathname } from '@/lib/i18n/navigation';
 import { cn } from '@/lib/utils/cn';
 
@@ -24,6 +30,8 @@ export interface AppSidebarProps {
   businessName?: string;
   locationName?: string;
   ownerName?: string;
+  enabledFeatures?: Partial<Record<V1FeatureKey, boolean>>;
+  navItems?: readonly NavItemConfig[];
 }
 
 export function AppSidebar({
@@ -32,13 +40,16 @@ export function AppSidebar({
   businessName,
   locationName,
   ownerName,
+  enabledFeatures,
+  navItems = MAIN_NAV_ITEMS,
 }: AppSidebarProps) {
   const t = useTranslations();
   const pathname = usePathname();
 
+  const visibleItems = filterNavItemsByFeatures(navItems, enabledFeatures);
   const groupedItems = NAV_GROUP_ORDER.map((group) => ({
     group,
-    items: MAIN_NAV_ITEMS.filter((item) => item.group === group),
+    items: visibleItems.filter((item) => item.group === group),
   })).filter((section) => section.items.length > 0);
 
   return (

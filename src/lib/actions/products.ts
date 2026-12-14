@@ -36,10 +36,15 @@ export async function createProductAction(
     return validationErr(parsed.error.flatten().fieldErrors);
   }
 
+  let ownerSupabase: Awaited<ReturnType<typeof requireAuthenticatedOwner>>['supabase'] | null =
+    null;
+  let uploadedImagePath: string | null = null;
+  let imageCommitted = false;
+
   try {
     const owner = await requireAuthenticatedOwner();
+    ownerSupabase = owner.supabase;
 
-    let imagePath: string | null = null;
     const imageFile = formData.get('image');
     if (imageFile instanceof File && imageFile.size > 0) {
       const uploaded = await uploadPrivateImage(
@@ -51,7 +56,7 @@ export async function createProductAction(
       if ('errorKey' in uploaded) {
         return actionErr('UPLOAD_ERROR', uploaded.errorKey);
       }
-      imagePath = uploaded.path;
+      uploadedImagePath = uploaded.path;
     }
 
     const { data, error } = await owner.supabase
@@ -66,18 +71,22 @@ export async function createProductAction(
         selling_price: Number(parsed.data.sellingPrice),
         min_stock_level: Number(parsed.data.minStockLevel),
         tracks_expiry: parsed.data.tracksExpiry,
-        image_path: imagePath,
+        image_path: uploadedImagePath,
         is_active: true,
       })
       .select('id')
       .single();
 
     if (error || !data) {
-      if (imagePath) {
-        await removePrivateImage(owner.supabase, 'product-images', imagePath);
+      if (uploadedImagePath) {
+        await removePrivateImage(owner.supabase, 'product-images', uploadedImagePath).catch(
+          () => {},
+        );
       }
       return mapServerError(error);
     }
+
+    imageCommitted = true;
 
     if (parsed.data.primaryBarcode) {
       const { error: bcError } = await owner.supabase.from('product_barcodes').insert({
@@ -95,6 +104,9 @@ export async function createProductAction(
     revalidatePath('/', 'layout');
     return actionOk({ id: data.id }, 'products.createdToast');
   } catch (error) {
+    if (ownerSupabase && uploadedImagePath && !imageCommitted) {
+      await removePrivateImage(ownerSupabase, 'product-images', uploadedImagePath).catch(() => {});
+    }
     return mapServerError(error);
   }
 }
@@ -108,8 +120,14 @@ export async function updateProductAction(
     return validationErr(parsed.error.flatten().fieldErrors);
   }
 
+  let ownerSupabase: Awaited<ReturnType<typeof requireAuthenticatedOwner>>['supabase'] | null =
+    null;
+  let newlyUploadedPath: string | null = null;
+  let dbUpdated = false;
+
   try {
     const owner = await requireAuthenticatedOwner();
+    ownerSupabase = owner.supabase;
 
     const { data: current, error: fetchError } = await owner.supabase
       .from('products')
@@ -121,7 +139,8 @@ export async function updateProductAction(
       return mapServerError(fetchError);
     }
 
-    let nextImagePath = current.image_path;
+    const previousImagePath = current.image_path;
+    let nextImagePath = previousImagePath;
     const removeImage = formData.get('removeImage') === 'true';
     const imageFile = formData.get('image');
 
@@ -135,12 +154,9 @@ export async function updateProductAction(
       if ('errorKey' in uploaded) {
         return actionErr('UPLOAD_ERROR', uploaded.errorKey);
       }
-      if (nextImagePath) {
-        await removePrivateImage(owner.supabase, 'product-images', nextImagePath);
-      }
+      newlyUploadedPath = uploaded.path;
       nextImagePath = uploaded.path;
-    } else if (removeImage && nextImagePath) {
-      await removePrivateImage(owner.supabase, 'product-images', nextImagePath);
+    } else if (removeImage && previousImagePath) {
       nextImagePath = null;
     }
 
@@ -161,12 +177,26 @@ export async function updateProductAction(
       .eq('id', productId);
 
     if (error) {
+      if (newlyUploadedPath) {
+        await removePrivateImage(owner.supabase, 'product-images', newlyUploadedPath).catch(
+          () => {},
+        );
+      }
       return mapServerError(error);
+    }
+
+    dbUpdated = true;
+
+    if (previousImagePath && previousImagePath !== nextImagePath) {
+      await removePrivateImage(owner.supabase, 'product-images', previousImagePath).catch(() => {});
     }
 
     revalidatePath('/', 'layout');
     return actionOk(undefined, 'products.updatedToast');
   } catch (error) {
+    if (ownerSupabase && newlyUploadedPath && !dbUpdated) {
+      await removePrivateImage(ownerSupabase, 'product-images', newlyUploadedPath).catch(() => {});
+    }
     return mapServerError(error);
   }
 }

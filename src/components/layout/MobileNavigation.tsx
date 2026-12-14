@@ -11,24 +11,41 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
-import { APP_ROUTES, MAIN_NAV_ITEMS, TRANSACTION_QUICK_ROUTES } from '@/lib/constants/navigation';
+import {
+  APP_ROUTES,
+  MAIN_NAV_ITEMS,
+  type NavItemConfig,
+  TRANSACTION_QUICK_ROUTES,
+  filterNavItemsByFeatures,
+} from '@/lib/constants/navigation';
+import type { V1FeatureKey } from '@/lib/constants/features';
 import { Link, usePathname } from '@/lib/i18n/navigation';
 import { cn } from '@/lib/utils/cn';
 
 export interface MobileNavigationProps {
   drawerOpen: boolean;
   onDrawerOpenChange: (open: boolean) => void;
+  enabledFeatures?: Partial<Record<V1FeatureKey, boolean>>;
+  navItems?: readonly NavItemConfig[];
 }
 
-export function MobileNavigation({ drawerOpen, onDrawerOpenChange }: MobileNavigationProps) {
+export function MobileNavigation({
+  drawerOpen,
+  onDrawerOpenChange,
+  enabledFeatures,
+  navItems = MAIN_NAV_ITEMS,
+}: MobileNavigationProps) {
   const t = useTranslations();
   const pathname = usePathname();
   const [transactionsOpen, setTransactionsOpen] = useState(false);
 
+  const visibleNavItems = filterNavItemsByFeatures(navItems, enabledFeatures);
+  const visibleQuickRoutes = filterNavItemsByFeatures(TRANSACTION_QUICK_ROUTES, enabledFeatures);
+
   const isDashboard = pathname === APP_ROUTES.dashboard;
   const isProducts =
     pathname === APP_ROUTES.products || pathname.startsWith(`${APP_ROUTES.products}/`);
-  const isTransactions = TRANSACTION_QUICK_ROUTES.some(
+  const isTransactions = visibleQuickRoutes.some(
     (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
   );
 
@@ -93,7 +110,7 @@ export function MobileNavigation({ drawerOpen, onDrawerOpenChange }: MobileNavig
             <SheetDescription>{t('nav.mobile.transactionsDescription')}</SheetDescription>
           </SheetHeader>
           <ul className="grid grid-cols-1 gap-2 pb-2 sm:grid-cols-2">
-            {TRANSACTION_QUICK_ROUTES.map((item) => {
+            {visibleQuickRoutes.map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
               return (
                 <li key={item.id}>
@@ -127,7 +144,7 @@ export function MobileNavigation({ drawerOpen, onDrawerOpenChange }: MobileNavig
           </SheetHeader>
           <nav aria-label={t('nav.mobile.moreTitle')} className="flex-1 overflow-y-auto pr-1">
             <ul className="space-y-1">
-              {MAIN_NAV_ITEMS.map((item) => {
+              {visibleNavItems.map((item) => {
                 const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
                 return (
                   <li key={item.id}>

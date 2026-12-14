@@ -133,6 +133,20 @@
     "pendingModuleTitle": "Scheduled for Milestone 4",
     "pendingModuleDescription": "This module is scheduled for Milestone 4 under the StockWise V1 roadmap."
   },
+  "maintenance": {
+    "activeTitle": "Maintenance Mode Active ({operation})",
+    "activeDescription": "A system operation ({operation}) is currently in progress. Inventory and settings mutations are temporarily blocked until it completes.",
+    "recoveryTitle": "Maintenance Recovery Required",
+    "recoveryDescription": "A previous system operation ({operation}) was interrupted or its lease expired. Data mutations remain blocked until the Owner recovers maintenance mode.",
+    "unavailableTitle": "Maintenance Status Cannot Be Verified",
+    "unavailableDescription": "The system could not currently verify whether maintenance mode is active or idle. Feature management changes are temporarily paused until status verification succeeds.",
+    "startedAt": "Started at {timestamp}",
+    "operationTypes": {
+      "backup": "Data Backup",
+      "restore": "Data Restore",
+      "maintenance": "System Maintenance"
+    }
+  },
   "auth": {
     "emailLabel": "Owner Email",
     "emailPlaceholder": "owner@yourbusiness.com",
@@ -496,7 +510,11 @@
     "totalOutgoingValue": "Total Outgoing Stock Value",
     "daysRemaining": "{days} days",
     "expiredDaysAgo": "Expired {days}d ago",
-    "exportDeferredNote": "CSV/XLSX report export is scheduled for Milestone 4 (Import/Export module)."
+    "exportDeferredNote": "CSV/XLSX report export is scheduled for Milestone 4 (Import/Export module).",
+    "expiryDisabledTitle": "Expiry Report Unavailable",
+    "expiryDisabledDescription": "Expiry Tracking is currently disabled. Enable it in Settings -> Feature Management to view batch expiry reports.",
+    "manageFeaturesCta": "Open Feature Management",
+    "backToCurrentStock": "Back to Current Stock"
   },
   "settings": {
     "tabs": {
@@ -504,7 +522,7 @@
       "preferences": "Preferences",
       "inventory": "Inventory & Units",
       "account": "Owner Account",
-      "modules": "Modules & Backup"
+      "modules": "Feature Management"
     },
     "savedToast": "Settings saved.",
     "languageSaved": "Language preference saved.",
@@ -514,7 +532,60 @@
     "expiryWarningDays": "Expiry Warning Thresholds (days)",
     "expiryWarningHelper": "Comma-separated days, e.g. 30, 14, 7, 1",
     "m4ModulesTitle": "Feature Management & Backup/Restore",
-    "m4ModulesDescription": "Full Feature Management controls and verified Backup/Restore are scheduled for Milestone 4. Active feature states are shown below for reference."
+    "m4ModulesDescription": "Manage optional StockWise V1 modules securely through Owner controls.",
+    "featureEnabledToast": "{feature} enabled.",
+    "featureDisabledToast": "{feature} disabled.",
+    "featureManagement": {
+      "coreTitle": "Core Platform & Module Status",
+      "coreDescription": "System-managed core capabilities and platform module readiness.",
+      "coreInventoryTitle": "Core Inventory",
+      "coreInventoryDescription": "Products, categories, units, stock transactions, movement ledger, stock opname, suppliers, and core reports.",
+      "alwaysOnBadge": "Always On",
+      "pwaTitle": "Progressive Web App (PWA)",
+      "pwaDescription": "Installable web app support and static offline fallback page. Scheduled for Milestone 4 Phase 1.",
+      "pwaPhase1Badge": "Coming Soon — Phase 1",
+      "optionalTitle": "Optional V1 Modules",
+      "optionalDescription": "Enable or disable optional capabilities for your business. Changes are audit-logged and validated by PostgreSQL.",
+      "maintenanceLockedTitle": "Feature Changes Temporarily Locked",
+      "maintenanceLockedDescription": "Feature flags cannot be changed while the system is in maintenance mode or awaiting recovery.",
+      "maintenanceUnavailableTitle": "Feature Changes Paused Until Status Is Verified",
+      "maintenanceUnavailableDescription": "System maintenance status could not be verified right now. Feature toggles remain disabled until a successful verification confirms the system is idle.",
+      "dependencyBlockedTitle": "Feature Cannot Be Disabled Yet",
+      "toggleAriaLabel": "Toggle {feature}",
+      "comingSoonTitle": "Coming Soon (V2+)",
+      "comingSoonDescription": "The following modules are planned for future releases and are read-only in V1.",
+      "v2Badge": "Coming Soon (V2+)",
+      "v2Modules": {
+        "purchase_orders": {
+          "title": "Purchase Orders (PO)",
+          "description": "Structured purchasing, order approvals, and partial supplier receiving."
+        },
+        "pos_sales": {
+          "title": "POS & Sales",
+          "description": "Point-of-sale checkout with automated inventory deduction."
+        },
+        "multi_user": {
+          "title": "Multi-User & Roles",
+          "description": "Staff accounts with role-based access controls."
+        },
+        "multi_warehouse": {
+          "title": "Multi-Warehouse & Transfers",
+          "description": "Cross-location stock tracking and inter-warehouse transfers."
+        },
+        "recipe_bom": {
+          "title": "Recipes & BOM Deduction",
+          "description": "Automated raw-material deduction from product recipes."
+        },
+        "accounting": {
+          "title": "Accounting & Financial Ledger",
+          "description": "Double-entry journals, profit/loss statements, and financial reconciliation."
+        },
+        "offline_sync": {
+          "title": "Offline Transaction Sync",
+          "description": "Offline inventory mutation queueing with verified conflict resolution."
+        }
+      }
+    }
   },
   "validation": {
     "required": "This field is required.",
@@ -534,6 +605,9 @@
     "forbidden": "Owner authorization is required to perform this action.",
     "validationFailed": "Please check the highlighted fields.",
     "maintenanceActive": "System maintenance is active. Data mutations are temporarily blocked.",
+    "maintenanceRecoveryRequired": "System maintenance recovery is required. Data mutations remain blocked until the Owner recovers the lock.",
+    "staleOperationToken": "System operation token is stale because the maintenance session changed. Reload before retrying.",
+    "unsupportedFeatureKey": "This feature key cannot be toggled in StockWise V1.",
     "stockCountVersionConflict": "System balance changed after the opname snapshot was taken. Refresh stale snapshots and recount.",
     "conflictDuplicate": "A duplicate record already exists.",
     "idempotencyConflict": "Duplicate request with a different payload detected. Reload the form before retrying.",
@@ -554,6 +628,12 @@
     "unitDimensionMismatch": "Conversion unit must share the same dimension as the product's base unit.",
     "archivedProductBlocked": "Archived products cannot be used for this transaction.",
     "expiryTrackingDependency": "Expiry tracking cannot be disabled while positive batch stock or open stock counts exist.",
+    "expiryTrackingDisabled": "Enable Expiry Tracking first to transact expiry-tracked products or view expiry reports.",
+    "importExportDependency": "Import/Export cannot be disabled while active import jobs are in progress.",
+    "importExportDisabled": "Enable Import/Export first to perform this action.",
+    "backupRestoreDependency": "Backup & Restore cannot be disabled while active restore sessions exist.",
+    "backupRestoreDisabled": "Enable Backup & Restore first to perform this action.",
+    "barcodeScannerDisabled": "Enable Barcode Scanner first to perform this action.",
     "productHistoryLocked": "Base unit and expiry tracking cannot be changed once inventory history exists.",
     "invariantViolation": "Operation rejected to protect inventory data integrity.",
     "referencedRecord": "This record cannot be deleted because it is referenced by other records.",

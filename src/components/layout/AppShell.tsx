@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import type { ShellContextData } from '@/lib/queries/app-context';
 import { AppHeader } from './AppHeader';
 import { AppSidebar } from './AppSidebar';
+import { MaintenanceBanner } from './MaintenanceBanner';
 import { MobileNavigation } from './MobileNavigation';
 
 export interface AppShellProps {
@@ -33,6 +34,7 @@ export function AppShell({ children, shell }: AppShellProps) {
         businessName={shell?.businessName}
         locationName={shell?.locationName}
         ownerName={shell?.ownerName}
+        enabledFeatures={shell?.enabledFeatures}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -44,6 +46,8 @@ export function AppShell({ children, shell }: AppShellProps) {
           ownerEmail={shell?.ownerEmail}
         />
 
+        <MaintenanceBanner maintenance={shell?.maintenance} timezone={shell?.timezone} />
+
         <main
           id="main-content"
           tabIndex={-1}
@@ -53,7 +57,11 @@ export function AppShell({ children, shell }: AppShellProps) {
         </main>
       </div>
 
-      <MobileNavigation drawerOpen={mobileMenuOpen} onDrawerOpenChange={setMobileMenuOpen} />
+      <MobileNavigation
+        drawerOpen={mobileMenuOpen}
+        onDrawerOpenChange={setMobileMenuOpen}
+        enabledFeatures={shell?.enabledFeatures}
+      />
     </div>
   );
 }

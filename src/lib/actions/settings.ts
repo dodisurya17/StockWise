@@ -11,13 +11,16 @@ import {
   type InventorySetupInput,
   type OwnerProfileInput,
   type PreferencesInput,
+  type SetFeatureEnabledInput,
   type UnitFormInput,
   businessProfileSchema,
   inventorySetupSchema,
   ownerProfileSchema,
   preferencesSchema,
+  setFeatureEnabledSchema,
   unitFormSchema,
 } from '@/lib/validations/onboarding';
+import type { V1FeatureKey } from '@/lib/constants/features';
 
 export async function updateBusinessProfileAction(
   formData: FormData,
@@ -37,8 +40,14 @@ export async function updateBusinessProfileAction(
     return validationErr(parsed.error.flatten().fieldErrors);
   }
 
+  let ownerSupabase: Awaited<ReturnType<typeof requireAuthenticatedOwner>>['supabase'] | null =
+    null;
+  let newlyUploadedPath: string | null = null;
+  let dbUpdated = false;
+
   try {
     const owner = await requireAuthenticatedOwner();
+    ownerSupabase = owner.supabase;
 
     const { data: current } = await owner.supabase
       .from('business_settings')
@@ -46,7 +55,8 @@ export async function updateBusinessProfileAction(
       .eq('id', 1)
       .single();
 
-    let nextLogoPath = current?.logo_path ?? null;
+    const previousLogoPath = current?.logo_path ?? null;
+    let nextLogoPath = previousLogoPath;
     const removeLogo = formData.get('removeLogo') === 'true';
     const logoFile = formData.get('logo');
 
@@ -60,12 +70,9 @@ export async function updateBusinessProfileAction(
       if ('errorKey' in uploaded) {
         return actionErr('UPLOAD_ERROR', uploaded.errorKey);
       }
-      if (nextLogoPath) {
-        await removePrivateImage(owner.supabase, 'business-assets', nextLogoPath);
-      }
+      newlyUploadedPath = uploaded.path;
       nextLogoPath = uploaded.path;
-    } else if (removeLogo && nextLogoPath) {
-      await removePrivateImage(owner.supabase, 'business-assets', nextLogoPath);
+    } else if (removeLogo && previousLogoPath) {
       nextLogoPath = null;
     }
 
@@ -82,12 +89,26 @@ export async function updateBusinessProfileAction(
       .eq('id', 1);
 
     if (error) {
+      if (newlyUploadedPath) {
+        await removePrivateImage(owner.supabase, 'business-assets', newlyUploadedPath).catch(
+          () => {},
+        );
+      }
       return mapServerError(error);
+    }
+
+    dbUpdated = true;
+
+    if (previousLogoPath && previousLogoPath !== nextLogoPath) {
+      await removePrivateImage(owner.supabase, 'business-assets', previousLogoPath).catch(() => {});
     }
 
     revalidatePath('/', 'layout');
     return actionOk({ logoPath: nextLogoPath }, 'settings.savedToast');
   } catch (error) {
+    if (ownerSupabase && newlyUploadedPath && !dbUpdated) {
+      await removePrivateImage(ownerSupabase, 'business-assets', newlyUploadedPath).catch(() => {});
+    }
     return mapServerError(error);
   }
 }
@@ -305,6 +326,41 @@ export async function changeOwnerPasswordAction(input: ChangePasswordInput): Pro
     }
 
     return actionOk(undefined, 'auth.passwordUpdated');
+  } catch (error) {
+    return mapServerError(error);
+  }
+}
+
+export async function setFeatureEnabledAction(
+  input: SetFeatureEnabledInput,
+): Promise<ActionResult<{ featureKey: V1FeatureKey; enabled: boolean }>> {
+  const parsed = setFeatureEnabledSchema.safeParse(input);
+  if (!parsed.success) {
+    return validationErr(parsed.error.flatten().fieldErrors);
+  }
+
+  try {
+    const owner = await requireAuthenticatedOwner();
+
+    const { data, error } = await owner.supabase.rpc('rpc_set_feature_enabled', {
+      p_feature_key: parsed.data.featureKey,
+      p_enabled: parsed.data.enabled,
+    });
+
+    if (error) {
+      return mapServerError(error);
+    }
+
+    const resultRecord =
+      typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : null;
+    const confirmedEnabled =
+      typeof resultRecord?.enabled === 'boolean' ? resultRecord.enabled : parsed.data.enabled;
+
+    revalidatePath('/', 'layout');
+    return actionOk(
+      { featureKey: parsed.data.featureKey, enabled: confirmedEnabled },
+      confirmedEnabled ? 'settings.featureEnabledToast' : 'settings.featureDisabledToast',
+    );
   } catch (error) {
     return mapServerError(error);
   }

@@ -16,14 +16,14 @@ import {
 import type { AppLocale } from '@/lib/constants/app';
 import { formatDateTime } from '@/lib/i18n/format';
 import { Link } from '@/lib/i18n/navigation';
-import { requireAuthenticatedAppContext } from '@/lib/queries/app-context';
+import { requirePageAppContext } from '@/lib/queries/app-context';
 
 export const dynamic = 'force-dynamic';
 
 export default async function StockOpnamePage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   const [context, t] = await Promise.all([
-    requireAuthenticatedAppContext(),
+    requirePageAppContext(locale),
     getTranslations({ locale }),
   ]);
 

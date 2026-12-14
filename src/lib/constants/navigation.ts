@@ -1,3 +1,5 @@
+import type { V1FeatureKey } from './features';
+
 export type NavIconName =
   | 'layout-dashboard'
   | 'package'
@@ -19,6 +21,7 @@ export interface NavItemConfig {
   labelKey: string;
   icon: NavIconName;
   group: NavGroupKey;
+  requiredFeature?: V1FeatureKey;
 }
 
 export const APP_ROUTES = {
@@ -122,3 +125,15 @@ export const MAIN_NAV_ITEMS: readonly NavItemConfig[] = [
 export const TRANSACTION_QUICK_ROUTES: readonly NavItemConfig[] = MAIN_NAV_ITEMS.filter(
   (item) => item.group === 'transactions' || item.id === 'stock-opname',
 );
+
+export function filterNavItemsByFeatures(
+  items: readonly NavItemConfig[],
+  enabledFeatures?: Partial<Record<V1FeatureKey, boolean>>,
+): NavItemConfig[] {
+  return items.filter((item) => {
+    if (!item.requiredFeature) {
+      return true;
+    }
+    return enabledFeatures?.[item.requiredFeature] === true;
+  });
+}

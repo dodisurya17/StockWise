@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { ProductForm } from '@/components/products/ProductForm';
 import { Button } from '@/components/ui/button';
 import { Link } from '@/lib/i18n/navigation';
-import { requireAuthenticatedAppContext } from '@/lib/queries/app-context';
+import { requirePageAppContext } from '@/lib/queries/app-context';
 import { createSignedImageUrl } from '@/lib/storage/images-server';
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +17,7 @@ export default async function EditProductPage({
 }) {
   const { locale, id } = await params;
   const [context, t] = await Promise.all([
-    requireAuthenticatedAppContext(),
+    requirePageAppContext(locale),
     getTranslations({ locale }),
   ]);
 

@@ -133,6 +133,20 @@
     "pendingModuleTitle": "Modul Dijadwalkan di Milestone 4",
     "pendingModuleDescription": "Fitur ini akan hadir pada Milestone 4 sesuai roadmap StockWise V1."
   },
+  "maintenance": {
+    "activeTitle": "Mode Pemeliharaan Aktif ({operation})",
+    "activeDescription": "Operasi sistem ({operation}) sedang berjalan. Perubahan data inventaris dan pengaturan diblokir sementara hingga operasi selesai.",
+    "recoveryTitle": "Pemulihan Mode Pemeliharaan Diperlukan",
+    "recoveryDescription": "Operasi sistem sebelumnya ({operation}) terhenti atau masa berlakunya habis. Perubahan data tetap diblokir sampai pemilik memulihkan status pemeliharaan.",
+    "unavailableTitle": "Status Pemeliharaan Belum Dapat Diverifikasi",
+    "unavailableDescription": "Sistem saat ini tidak dapat memverifikasi apakah mode pemeliharaan sedang aktif atau nonaktif. Perubahan manajemen fitur dijeda sementara sampai verifikasi status berhasil.",
+    "startedAt": "Dimulai pada {timestamp}",
+    "operationTypes": {
+      "backup": "Cadangan Data",
+      "restore": "Pemulihan Data",
+      "maintenance": "Pemeliharaan Sistem"
+    }
+  },
   "auth": {
     "emailLabel": "Email Pemilik",
     "emailPlaceholder": "pemilik@usahaanda.com",
@@ -496,7 +510,11 @@
     "totalOutgoingValue": "Total Nilai Stok Keluar",
     "daysRemaining": "{days} hari",
     "expiredDaysAgo": "Lewat {days} hari",
-    "exportDeferredNote": "Ekspor laporan CSV/XLSX akan tersedia pada Milestone 4 (modul Impor/Ekspor)."
+    "exportDeferredNote": "Ekspor laporan CSV/XLSX akan tersedia pada Milestone 4 (modul Impor/Ekspor).",
+    "expiryDisabledTitle": "Laporan Kedaluwarsa Tidak Aktif",
+    "expiryDisabledDescription": "Fitur Pelacakan Kedaluwarsa sedang dinonaktifkan. Aktifkan fitur ini di Pengaturan -> Manajemen Fitur untuk melihat laporan kedaluwarsa batch.",
+    "manageFeaturesCta": "Buka Manajemen Fitur",
+    "backToCurrentStock": "Kembali ke Stok Saat Ini"
   },
   "settings": {
     "tabs": {
@@ -504,7 +522,7 @@
       "preferences": "Preferensi",
       "inventory": "Inventaris & Satuan",
       "account": "Akun Pemilik",
-      "modules": "Modul & Cadangan"
+      "modules": "Manajemen Fitur"
     },
     "savedToast": "Pengaturan berhasil disimpan.",
     "languageSaved": "Preferensi bahasa berhasil disimpan.",
@@ -514,7 +532,60 @@
     "expiryWarningDays": "Ambang Peringatan Kedaluwarsa (hari)",
     "expiryWarningHelper": "Pisahkan dengan koma, contoh: 30, 14, 7, 1",
     "m4ModulesTitle": "Manajemen Fitur & Cadangan/Pemulihan",
-    "m4ModulesDescription": "Pengelolaan penuh toggle fitur dan Backup/Restore terverifikasi dijadwalkan pada Milestone 4. Status fitur aktif saat ini ditampilkan di bawah sebagai referensi."
+    "m4ModulesDescription": "Kelola modul opsional StockWise V1 secara aman melalui kontrol pemilik.",
+    "featureEnabledToast": "Fitur {feature} berhasil diaktifkan.",
+    "featureDisabledToast": "Fitur {feature} berhasil dinonaktifkan.",
+    "featureManagement": {
+      "coreTitle": "Fondasi Sistem & Status Platform",
+      "coreDescription": "Komponen inti yang dikelola oleh sistem dan status kesiapan modul platform.",
+      "coreInventoryTitle": "Core Inventory",
+      "coreInventoryDescription": "Produk, kategori, satuan, transaksi stok, buku besar mutasi, stok opname, pemasok, dan laporan inti.",
+      "alwaysOnBadge": "Selalu Aktif",
+      "pwaTitle": "Progressive Web App (PWA)",
+      "pwaDescription": "Dukungan instalasi aplikasi web dan halaman fallback luring statis. Dijadwalkan pada Milestone 4 Tahap 1.",
+      "pwaPhase1Badge": "Segera Hadir — Tahap 1",
+      "optionalTitle": "Modul Opsional V1",
+      "optionalDescription": "Aktifkan atau nonaktifkan fitur opsional sesuai kebutuhan usaha. Perubahan dicatat di log audit dan divalidasi oleh database.",
+      "maintenanceLockedTitle": "Perubahan Fitur Dikunci Sementara",
+      "maintenanceLockedDescription": "Toggle fitur tidak dapat diubah selama sistem berada dalam mode pemeliharaan atau menunggu pemulihan.",
+      "maintenanceUnavailableTitle": "Perubahan Fitur Dijeda Hingga Status Terverifikasi",
+      "maintenanceUnavailableDescription": "Status pemeliharaan sistem saat ini tidak dapat diverifikasi. Toggle fitur dinonaktifkan sementara sampai verifikasi berhasil mengonfirmasi sistem dalam keadaan normal.",
+      "dependencyBlockedTitle": "Fitur Belum Dapat Dinonaktifkan",
+      "toggleAriaLabel": "Ubah status fitur {feature}",
+      "comingSoonTitle": "Segera Hadir (V2+)",
+      "comingSoonDescription": "Modul berikut direncanakan untuk rilis mendatang dan bersifat hanya-baca di V1.",
+      "v2Badge": "Segera Hadir (V2+)",
+      "v2Modules": {
+        "purchase_orders": {
+          "title": "Purchase Order (PO)",
+          "description": "Pengadaan terstruktur, persetujuan pesanan, dan penerimaan parsial pemasok."
+        },
+        "pos_sales": {
+          "title": "POS & Penjualan",
+          "description": "Kasir penjualan langsung dengan pemotongan stok otomatis."
+        },
+        "multi_user": {
+          "title": "Multi-Pengguna & Peran",
+          "description": "Akun staf kasir/gudang dengan kontrol akses berbasis peran."
+        },
+        "multi_warehouse": {
+          "title": "Multi-Gudang & Transfer",
+          "description": "Pelacakan stok lintas lokasi dan transfer antar gudang."
+        },
+        "recipe_bom": {
+          "title": "Resep & Pemotongan Bahan (BOM)",
+          "description": "Pemotongan otomatis bahan baku berdasarkan komposisi produk."
+        },
+        "accounting": {
+          "title": "Akuntansi & Buku Besar Keuangan",
+          "description": "Jurnal akuntansi, laporan laba/rugi, dan rekonsiliasi keuangan."
+        },
+        "offline_sync": {
+          "title": "Sinkronisasi Transaksi Luring",
+          "description": "Antrean mutasi stok luring dengan resolusi konflik terverifikasi."
+        }
+      }
+    }
   },
   "validation": {
     "required": "Kolom ini wajib diisi.",
@@ -534,6 +605,9 @@
     "forbidden": "Anda tidak memiliki izin pemilik untuk melakukan aksi ini.",
     "validationFailed": "Periksa kembali data yang Anda masukkan.",
     "maintenanceActive": "Sistem sedang dalam mode pemeliharaan. Perubahan data diblokir sementara.",
+    "maintenanceRecoveryRequired": "Sistem menunggu pemulihan mode pemeliharaan. Perubahan data diblokir hingga pemilik memulihkan kunci sistem.",
+    "staleOperationToken": "Token operasi sistem sudah kedaluwarsa karena sesi pemeliharaan telah berubah. Muat ulang halaman sebelum mencoba lagi.",
+    "unsupportedFeatureKey": "Kunci fitur tersebut tidak didukung untuk diubah pada StockWise V1.",
     "stockCountVersionConflict": "Saldo sistem berubah sejak snapshot opname dibuat. Perbarui snapshot dan hitung ulang item terdampak.",
     "conflictDuplicate": "Data yang sama sudah terdaftar.",
     "idempotencyConflict": "Permintaan duplikat dengan isi berbeda terdeteksi. Muat ulang formulir sebelum mencoba lagi.",
@@ -554,6 +628,12 @@
     "unitDimensionMismatch": "Satuan konversi harus memiliki dimensi yang sama dengan satuan dasar produk.",
     "archivedProductBlocked": "Produk yang diarsipkan tidak dapat digunakan untuk transaksi ini.",
     "expiryTrackingDependency": "Fitur pelacakan kedaluwarsa tidak dapat dinonaktifkan selama masih ada stok batch aktif atau sesi opname terbuka.",
+    "expiryTrackingDisabled": "Aktifkan fitur Pelacakan Kedaluwarsa terlebih dahulu untuk memproses produk atau laporan kedaluwarsa.",
+    "importExportDependency": "Fitur Impor/Ekspor tidak dapat dinonaktifkan selama masih ada proses impor aktif yang belum selesai.",
+    "importExportDisabled": "Aktifkan fitur Impor/Ekspor terlebih dahulu untuk menggunakan aksi ini.",
+    "backupRestoreDependency": "Fitur Cadangan & Pemulihan tidak dapat dinonaktifkan selama masih ada sesi pemulihan yang aktif.",
+    "backupRestoreDisabled": "Aktifkan fitur Cadangan & Pemulihan terlebih dahulu untuk menggunakan aksi ini.",
+    "barcodeScannerDisabled": "Aktifkan fitur Pemindai Barcode terlebih dahulu untuk menggunakan aksi ini.",
     "productHistoryLocked": "Satuan dasar dan pelacakan kedaluwarsa tidak dapat diubah setelah produk memiliki riwayat transaksi.",
     "invariantViolation": "Operasi ditolak karena melanggar aturan integritas data inventaris.",
     "referencedRecord": "Data tidak dapat dihapus karena masih digunakan oleh catatan lain.",

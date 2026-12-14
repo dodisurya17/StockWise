@@ -32,6 +32,11 @@ export const featureToggleMapSchema = z.object({
   backup_restore: z.boolean(),
 });
 
+export const setFeatureEnabledSchema = z.object({
+  featureKey: z.enum(V1_FEATURE_KEYS),
+  enabled: z.boolean(),
+});
+
 export const unitFormSchema = z.object({
   name: z.string().trim().min(1, 'validation.required').max(60),
   code: z
@@ -56,5 +61,6 @@ export type BusinessProfileInput = z.infer<typeof businessProfileSchema>;
 export type PreferencesInput = z.infer<typeof preferencesSchema>;
 export type InventorySetupInput = z.infer<typeof inventorySetupSchema>;
 export type FeatureToggleMapInput = z.infer<typeof featureToggleMapSchema>;
+export type SetFeatureEnabledInput = z.infer<typeof setFeatureEnabledSchema>;
 export type UnitFormInput = z.infer<typeof unitFormSchema>;
 export type OwnerProfileInput = z.infer<typeof ownerProfileSchema>;

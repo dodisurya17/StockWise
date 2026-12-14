@@ -5,7 +5,7 @@ import {
   type HistoryTransactionRow,
   StockHistoryClient,
 } from '@/components/history/StockHistoryClient';
-import { requireAuthenticatedAppContext } from '@/lib/queries/app-context';
+import { requirePageAppContext } from '@/lib/queries/app-context';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,7 +28,7 @@ export default async function StockHistoryPage({
   const { locale } = await params;
   const sp = await searchParams;
   const [context, t] = await Promise.all([
-    requireAuthenticatedAppContext(),
+    requirePageAppContext(locale),
     getTranslations({ locale }),
   ]);
 

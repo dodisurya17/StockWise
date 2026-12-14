@@ -1,3 +1,4 @@
+import { FeatureDisabledError, getFeatureDisabledMessageKey } from '@/lib/security/features';
 import { AuthenticationRequiredError, OwnerAuthorizationError } from '@/lib/security/owner';
 import { type ActionResult, actionErr } from './result';
 
@@ -34,11 +35,18 @@ export function mapServerError<T = never>(error: unknown): ActionResult<T> {
     return actionErr('FORBIDDEN', 'errors.forbidden');
   }
 
+  if (error instanceof FeatureDisabledError) {
+    return actionErr('FEATURE_DISABLED', getFeatureDisabledMessageKey(error.featureKey));
+  }
+
   const pg = asPgLikeError(error);
   const code = pg.code ?? '';
   const msg = (pg.message ?? '').toLowerCase();
 
   if (code === '55P03') {
+    if (msg.includes('recovery_required')) {
+      return actionErr('MAINTENANCE_ACTIVE', 'errors.maintenanceRecoveryRequired');
+    }
     return actionErr('MAINTENANCE_ACTIVE', 'errors.maintenanceActive');
   }
 
@@ -120,8 +128,35 @@ export function mapServerError<T = never>(error: unknown): ActionResult<T> {
     if (msg.includes('archived')) {
       return actionErr('INVARIANT_VIOLATION', 'errors.archivedProductBlocked');
     }
+    if (msg.includes('fencing')) {
+      return actionErr('STALE_OPERATION_TOKEN', 'errors.staleOperationToken');
+    }
+    if (msg.includes('unsupported v1 feature_key')) {
+      return actionErr('INVARIANT_VIOLATION', 'errors.unsupportedFeatureKey');
+    }
+    if (msg.includes('cannot disable expiry_tracking')) {
+      return actionErr('FEATURE_DEPENDENCY_BLOCKED', 'errors.expiryTrackingDependency');
+    }
+    if (msg.includes('cannot disable import_export')) {
+      return actionErr('FEATURE_DEPENDENCY_BLOCKED', 'errors.importExportDependency');
+    }
+    if (msg.includes('cannot disable backup_restore')) {
+      return actionErr('FEATURE_DEPENDENCY_BLOCKED', 'errors.backupRestoreDependency');
+    }
     if (msg.includes('expiry_tracking')) {
-      return actionErr('INVARIANT_VIOLATION', 'errors.expiryTrackingDependency');
+      if (msg.includes('must be enabled') || msg.includes('enabled')) {
+        return actionErr('FEATURE_DISABLED', 'errors.expiryTrackingDisabled');
+      }
+      return actionErr('FEATURE_DEPENDENCY_BLOCKED', 'errors.expiryTrackingDependency');
+    }
+    if (msg.includes('import_export') && msg.includes('must be enabled')) {
+      return actionErr('FEATURE_DISABLED', 'errors.importExportDisabled');
+    }
+    if (msg.includes('backup_restore') && msg.includes('must be enabled')) {
+      return actionErr('FEATURE_DISABLED', 'errors.backupRestoreDisabled');
+    }
+    if (msg.includes('barcode_scanner') && msg.includes('must be enabled')) {
+      return actionErr('FEATURE_DISABLED', 'errors.barcodeScannerDisabled');
     }
     if (msg.includes('base_unit') || msg.includes('tracks_expiry')) {
       return actionErr('INVARIANT_VIOLATION', 'errors.productHistoryLocked');

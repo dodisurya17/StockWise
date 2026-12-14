@@ -6,7 +6,7 @@ import { ProductDetailClient } from '@/components/products/ProductDetailClient';
 import { Button } from '@/components/ui/button';
 import { Link } from '@/lib/i18n/navigation';
 import { evaluateStockAvailability } from '@/lib/inventory/calculations';
-import { requireAuthenticatedAppContext } from '@/lib/queries/app-context';
+import { requirePageAppContext } from '@/lib/queries/app-context';
 import { createSignedImageUrl } from '@/lib/storage/images-server';
 
 export const dynamic = 'force-dynamic';
@@ -18,7 +18,7 @@ export default async function ProductDetailPage({
 }) {
   const { locale, id } = await params;
   const [context, t] = await Promise.all([
-    requireAuthenticatedAppContext(),
+    requirePageAppContext(locale),
     getTranslations({ locale }),
   ]);
 

@@ -6,8 +6,6 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { FileUpload } from '@/components/shared/FileUpload';
 import { FormField } from '@/components/shared/FormField';
-import { StatusBadge } from '@/components/shared/StatusBadge';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -22,7 +20,7 @@ import {
   updatePreferencesAction,
 } from '@/lib/actions/settings';
 import type { AppLocale } from '@/lib/constants/app';
-import { V1_FEATURE_KEYS, type V1FeatureKey } from '@/lib/constants/features';
+import type { SystemOperationStatus, V1FeatureKey } from '@/lib/constants/features';
 import {
   BUSINESS_TYPES,
   COMMON_TIMEZONES,
@@ -31,7 +29,10 @@ import {
   type CurrencyCode,
 } from '@/lib/constants/presets';
 import { useRouter } from '@/lib/i18n/navigation';
+import { FeatureManagementTab } from './FeatureManagementTab';
 import { type UnitRecord, UnitsManager } from './UnitsManager';
+
+export type SettingsTabKey = 'business' | 'preferences' | 'inventory' | 'account' | 'modules';
 
 export interface SettingsWorkspaceProps {
   business: {
@@ -57,6 +58,8 @@ export interface SettingsWorkspaceProps {
   };
   units: UnitRecord[];
   enabledFeatures: Record<V1FeatureKey, boolean>;
+  maintenance: SystemOperationStatus;
+  initialTab?: SettingsTabKey;
 }
 
 export function SettingsWorkspace({
@@ -65,6 +68,8 @@ export function SettingsWorkspace({
   owner,
   units,
   enabledFeatures,
+  maintenance,
+  initialTab = 'business',
 }: SettingsWorkspaceProps) {
   const t = useTranslations();
   const router = useRouter();
@@ -200,7 +205,7 @@ export function SettingsWorkspace({
   }
 
   return (
-    <Tabs defaultValue="business">
+    <Tabs defaultValue={initialTab}>
       <TabsList>
         <TabsTrigger value="business">{t('settings.tabs.business')}</TabsTrigger>
         <TabsTrigger value="preferences">{t('settings.tabs.preferences')}</TabsTrigger>
@@ -513,41 +518,7 @@ export function SettingsWorkspace({
       </TabsContent>
 
       <TabsContent value="modules">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">{t('settings.m4ModulesTitle')}</CardTitle>
-            <CardDescription>{t('settings.m4ModulesDescription')}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <Alert variant="info">
-              <div>
-                <AlertTitle>{t('foundation.pendingModuleTitle')}</AlertTitle>
-                <AlertDescription>{t('foundation.pendingModuleDescription')}</AlertDescription>
-              </div>
-            </Alert>
-            <div className="space-y-2">
-              {V1_FEATURE_KEYS.map((key) => (
-                <div
-                  key={key}
-                  className="border-border flex items-center justify-between gap-3 rounded-lg border px-4 py-3"
-                >
-                  <div>
-                    <p className="text-foreground text-sm font-medium">
-                      {t(`onboarding.features.${key}.title`)}
-                    </p>
-                    <p className="text-muted-foreground text-xs">
-                      {t(`onboarding.features.${key}.description`)}
-                    </p>
-                  </div>
-                  <StatusBadge
-                    tone={enabledFeatures[key] ? 'success' : 'neutral'}
-                    label={enabledFeatures[key] ? t('common.active') : t('common.inactive')}
-                  />
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+        <FeatureManagementTab initialEnabledFeatures={enabledFeatures} maintenance={maintenance} />
       </TabsContent>
     </Tabs>
   );

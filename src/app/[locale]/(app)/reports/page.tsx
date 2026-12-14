@@ -6,8 +6,9 @@ import {
   type ReportTabKey,
   ReportsWorkspace,
 } from '@/components/reports/ReportsWorkspace';
-import { requireAuthenticatedAppContext } from '@/lib/queries/app-context';
+import { requirePageAppContext } from '@/lib/queries/app-context';
 import { loadCanonicalInventoryMetrics } from '@/lib/queries/inventory-metrics';
+import { isFeatureEnabled } from '@/lib/security/features';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,11 +34,13 @@ export default async function ReportsPage({
   const { locale } = await params;
   const sp = await searchParams;
   const [context, t] = await Promise.all([
-    requireAuthenticatedAppContext(),
+    requirePageAppContext(locale),
     getTranslations({ locale }),
   ]);
 
+  const expiryTrackingEnabled = isFeatureEnabled(context.enabledFeatures, 'expiry_tracking');
   const rawReport = sp.report as ReportTabKey | undefined;
+  const expiryReportBlocked = rawReport === 'expiry' && !expiryTrackingEnabled;
   const activeReport: ReportTabKey =
     rawReport && VALID_REPORTS.includes(rawReport) ? rawReport : 'current_stock';
   const from = sp.from ?? '';
@@ -132,11 +135,12 @@ export default async function ReportsPage({
         from={from}
         to={to}
         includeArchived={includeArchived}
-        expiryTrackingEnabled={context.enabledFeatures.expiry_tracking}
+        expiryTrackingEnabled={expiryTrackingEnabled}
+        expiryReportBlocked={expiryReportBlocked}
         currencyCode={context.settings.currencyCode}
         timezone={context.settings.timezone}
         products={metrics.allProducts}
-        expiryBatches={metrics.expiryBatches}
+        expiryBatches={expiryTrackingEnabled ? metrics.expiryBatches : []}
         movements={movements}
         opnames={opnames}
       />
