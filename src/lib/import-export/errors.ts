@@ -90,6 +90,35 @@ export function extractStockwiseErrorCode(detail: string | null | undefined): st
   return match?.[1] ?? null;
 }
 
+/**
+ * Builds safe ICU interpolation params for `importExport.rowErrors.*` messages.
+ * Supplies empty-string defaults for every placeholder used in row-error messages so incomplete
+ * or corrupted error payloads never trigger a next-intl FORMATTING_ERROR, while preserving all
+ * legitimate server-provided string/number parameters verbatim.
+ */
+export function formatImportRowErrorParams(
+  raw: Record<string, unknown> | undefined | null,
+): Record<string, string | number> {
+  const out: Record<string, string | number> = {
+    value: '',
+    sku: '',
+    barcode: '',
+    batchNumber: '',
+    firstRow: '',
+    max: '',
+    expected: '',
+  };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return out;
+  }
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === 'string' || typeof v === 'number') {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
 export const STOCKWISE_CODE_TO_MESSAGE_KEY: Record<string, string> = {
   IMPORT_WORKER_NOT_READY: 'errors.importWorkerNotReady',
   IMPORT_EXPORT_DISABLED: 'errors.importExportDisabled',
@@ -146,6 +175,9 @@ export const STOCKWISE_CODE_TO_MESSAGE_KEY: Record<string, string> = {
   DUPLICATE_BARCODE_IN_FILE: 'importExport.rowErrors.duplicateBarcodeInFile',
   DUPLICATE_BARCODE_IN_ROW: 'importExport.rowErrors.duplicateBarcodeInRow',
   BARCODE_LEGACY_CONFLICT: 'importExport.rowErrors.barcodeLegacyConflict',
+  INVALID_SECONDARY_BARCODES_JSON: 'importExport.rowErrors.invalidSecondaryBarcodesJson',
+  SECONDARY_BARCODES_PROJECTION_MISMATCH:
+    'importExport.rowErrors.secondaryBarcodesProjectionMismatch',
   INVALID_CELL_VALUE: 'importExport.rowErrors.invalidCellValue',
   PRODUCT_COMMIT_FAILED: 'importExport.rowErrors.productCommitFailed',
   PRODUCT_NOT_FOUND: 'importExport.rowErrors.productNotFound',

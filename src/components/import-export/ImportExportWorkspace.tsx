@@ -23,11 +23,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { useRouter } from '@/lib/i18n/navigation';
 import { uploadImportFileAuthenticated } from '@/lib/import-export/browser-upload';
-import type {
-  ImportChunkTransactionItem,
-  ImportErrorHistoryResponse,
-  ImportErrorHistoryRow,
-  StructuredImportError,
+import {
+  formatImportRowErrorParams,
+  type ImportChunkTransactionItem,
+  type ImportErrorHistoryResponse,
+  type ImportErrorHistoryRow,
+  type StructuredImportError,
 } from '@/lib/import-export/errors';
 import type { ImportJobAuthoritativeStatus } from '@/lib/import-export/job-status';
 import {
@@ -107,26 +108,6 @@ function generateClientUuid(): string {
     const v = c === 'x' ? r : (r & 0x3) | 0x8;
     return v.toString(16);
   });
-}
-
-function formatErrorParams(
-  raw: Record<string, unknown> | undefined,
-): Record<string, string | number> {
-  const out: Record<string, string | number> = {
-    value: '',
-    sku: '',
-    barcode: '',
-    batchNumber: '',
-    firstRow: '',
-    max: '',
-  };
-  if (!raw) return out;
-  for (const [k, v] of Object.entries(raw)) {
-    if (typeof v === 'string' || typeof v === 'number') {
-      out[k] = v;
-    }
-  }
-  return out;
 }
 
 /**
@@ -229,7 +210,11 @@ export function ImportExportWorkspace({ maintenanceActive = false }: ImportExpor
 
   function translateRowError(err: StructuredImportError): string {
     if (err.message_key && t.has(err.message_key)) {
-      return t(err.message_key, formatErrorParams(err.params));
+      try {
+        return t(err.message_key, formatImportRowErrorParams(err.params));
+      } catch {
+        return err.code;
+      }
     }
     return err.code;
   }

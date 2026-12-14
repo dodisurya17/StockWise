@@ -972,6 +972,8 @@
       "duplicateBarcodeInFile": "Barcode \"{barcode}\" duplikat dengan baris #{firstRow} pada file yang sama.",
       "duplicateBarcodeInRow": "Barcode \"{barcode}\" tercantum lebih dari sekali pada baris yang sama.",
       "barcodeLegacyConflict": "Barcode \"{barcode}\" bentrok dengan barcode lama (belum diklasifikasi) milik produk lain.",
+      "invalidSecondaryBarcodesJson": "secondary_barcodes_json tidak valid. Isinya harus berupa array JSON berisi objek, masing-masing tepat dengan kolom teks \"symbology\" dan \"barcode\".",
+      "secondaryBarcodesProjectionMismatch": "secondary_barcodes tidak sesuai dengan secondary_barcodes_json. Seharusnya \"{expected}\" (setiap entri JSON tanpa \";\", dengan urutan yang sama). Ubah kedua kolom bersamaan atau kosongkan secondary_barcodes_json.",
       "invalidCellValue": "Isi sel memuat formula spreadsheet atau karakter tidak valid.",
       "productCommitFailed": "Baris gagal diproses saat penyimpanan produk.",
       "productNotFound": "SKU \"{sku}\" tidak ditemukan. Impor Stok Awal tidak pernah membuat produk; impor produknya terlebih dahulu.",
@@ -1067,6 +1069,79 @@
       "summaryCancelledOpeningStock": "Pekerjaan impor dibatalkan; stok awal yang sudah dicatat untuk produk sebelumnya tetap disimpan.",
       "postedTransactionsTitle": "Transaksi stok awal yang dicatat",
       "postedTransactionItem": "{number} · {sku} ({rows} baris)"
+    },
+    "export": {
+      "title": "Ekspor Data",
+      "description": "Unduh salinan data inventaris Anda (hanya-baca). Ekspor tidak pernah mengubah stok, produk, atau riwayat impor.",
+      "datasetLegend": "Data yang diekspor",
+      "formatLegend": "Format file",
+      "datasets": {
+        "products": {
+          "title": "Produk",
+          "description": "Data master produk dengan barcode utama dan sekunder serta simbologi eksplisit, dalam kolom Impor Produk."
+        },
+        "current_stock": {
+          "title": "Stok Saat Ini",
+          "description": "Jumlah stok, biaya rata-rata, nilai, dan status stok per produk."
+        },
+        "stock_movements": {
+          "title": "Pergerakan Stok",
+          "description": "Semua pergerakan stok yang telah diposting (masuk, keluar, penyesuaian, pembatalan), terbaru lebih dulu."
+        },
+        "stock_in": {
+          "title": "Stok Masuk",
+          "description": "Pergerakan stok masuk dengan pemasok, batch, dan biaya."
+        },
+        "stock_out": {
+          "title": "Stok Keluar",
+          "description": "Pergerakan stok keluar dengan alasan dan batch."
+        },
+        "expiry": {
+          "title": "Kedaluwarsa",
+          "description": "Batch yang masih memiliki stok, tanggal kedaluwarsa, sisa hari, dan status kedaluwarsa."
+        },
+        "stock_opname": {
+          "title": "Stok Opname",
+          "description": "Item yang dihitung per stok opname dengan jumlah sistem, hitungan, dan selisih."
+        },
+        "import_errors": {
+          "title": "Kesalahan Impor",
+          "description": "Baris tidak valid, gagal, dan dilewati dari satu pekerjaan impor."
+        }
+      },
+      "formats": {
+        "xlsx": {
+          "title": "Excel (.xlsx) — disarankan",
+          "description": "Menjaga SKU, barcode, dan teks persis seperti tersimpan. Terbaik untuk impor ulang."
+        },
+        "csv": {
+          "title": "CSV (.csv)",
+          "description": "UTF-8 dengan BOM agar kompatibel dengan aplikasi spreadsheet."
+        }
+      },
+      "csvWarning": "Keamanan CSV: sel teks yang diawali =, +, -, @ (atau bentuk lebar penuhnya ＝ ＋ － ＠), tab, carriage return, atau baris baru, termasuk bila didahului spasi, diberi awalan apostrof (') agar spreadsheet tidak menjalankannya sebagai rumus. Perlindungan apostrof tidak dapat diandalkan di semua aplikasi spreadsheet, jadi tetap buka file CSV dengan hati-hati. Nilai yang dilindungi (misalnya SKU yang diawali \"-\") tidak akan terimpor ulang persis dari CSV. Gunakan Excel (.xlsx) untuk impor ulang yang persis.",
+      "fromLabel": "Dari tanggal",
+      "toLabel": "Sampai tanggal",
+      "rangeHint": "Tanggal memakai zona waktu bisnis. Kosongkan untuk mengekspor semua tanggal.",
+      "rangeInvalid": "Tanggal mulai tidak boleh setelah tanggal akhir.",
+      "includeArchived": "Sertakan produk yang diarsipkan",
+      "includeArchivedWithStock": "Sertakan produk diarsipkan yang masih memiliki stok",
+      "limitNote": "Setiap ekspor berisi paling banyak {max} baris. Jika lebih, hanya {max} baris pertama yang diekspor dan Anda akan diberi peringatan.",
+      "download": "Unduh ekspor",
+      "preparing": "Menyiapkan ekspor…",
+      "maintenanceNotice": "Pemeliharaan sistem sedang aktif. Ekspor tetap tersedia dan hanya-baca; impor dan perubahan stok dikunci sementara.",
+      "successTitle": "Ekspor berhasil diunduh",
+      "successDescription": "{dataset} ({format}): {count, plural, =0 {tidak ada baris} other {# baris}} disimpan sebagai {filename}.",
+      "truncatedTitle": "Ekspor terpotong",
+      "truncatedDescription": "Hanya {max} baris pertama yang diekspor. Persempit rentang tanggal atau filter untuk mengekspor sisanya.",
+      "jsonOnlyBarcodes": "{count} barcode sekunder mengandung \";\" dan hanya dicantumkan di kolom secondary_barcodes_json, tidak di secondary_barcodes. Tidak ada yang terlewat: Impor Produk membaca secondary_barcodes_json dan memulihkan setiap barcode sekunder. Biarkan kedua kolom tidak berubah saat impor ulang.",
+      "failedTitle": "Ekspor gagal",
+      "importErrorsButton": "Unduh kesalahan ({format})",
+      "importErrorsDownloaded": "Mengunduh {count, plural, =0 {tidak ada baris} other {# baris}} sebagai {filename}.",
+      "errors": {
+        "systemUnavailable": "Ekspor tidak tersedia karena sistem memerlukan pemulihan, pemulihan data sedang berjalan, atau status sistem tidak dapat diverifikasi. Coba lagi setelah sistem kembali normal.",
+        "network": "Unduhan tidak selesai. Periksa koneksi Anda lalu coba lagi."
+      }
     }
   }
 }

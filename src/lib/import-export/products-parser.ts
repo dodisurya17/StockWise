@@ -17,6 +17,8 @@ export const PRODUCTS_IMPORT_OPTIONAL_COLUMNS = [
   'barcode',
   'barcode_symbology',
   'secondary_barcodes',
+  // Phase 4E: lossless secondary barcode list (JSON). Blank/absent -> legacy behaviour.
+  'secondary_barcodes_json',
   'category',
   'description',
   'purchase_price',

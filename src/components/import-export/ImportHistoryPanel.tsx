@@ -7,12 +7,15 @@ import { StatusBadge } from '@/components/shared/StatusBadge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ImportErrorsExportButtons } from '@/components/import-export/ImportErrorsExportButtons';
 import type { AppLocale } from '@/lib/constants/app';
+import type { MaintenanceState, SystemOperationType } from '@/lib/constants/features';
 import { formatDateTime } from '@/lib/i18n/format';
-import type {
-  ImportErrorHistoryResponse,
-  ImportErrorHistoryRow,
-  ImportJobHistoryItem,
+import {
+  type ImportErrorHistoryResponse,
+  type ImportErrorHistoryRow,
+  type ImportJobHistoryItem,
+  formatImportRowErrorParams,
 } from '@/lib/import-export/errors';
 import type { ImportJobStatus } from '@/lib/import-export/limits';
 
@@ -20,6 +23,10 @@ export interface ImportHistoryPanelProps {
   jobs: ImportJobHistoryItem[];
   timezone: string;
   readOnlyNotice?: boolean;
+  /** Phase 4E: show per-job Import Errors CSV/XLSX export (requires `import_export`). */
+  errorExportEnabled?: boolean;
+  maintenanceState?: MaintenanceState;
+  maintenanceOperation?: SystemOperationType;
 }
 
 function statusTone(
@@ -78,6 +85,9 @@ export function ImportHistoryPanel({
   jobs,
   timezone,
   readOnlyNotice = false,
+  errorExportEnabled = false,
+  maintenanceState = 'idle',
+  maintenanceOperation = null,
 }: ImportHistoryPanelProps) {
   const t = useTranslations();
   const locale = useLocale() as AppLocale;
@@ -227,6 +237,16 @@ export function ImportHistoryPanel({
                 </div>
               </div>
 
+              {errorExportEnabled && job.invalidRows + job.failedRows + job.skippedRows > 0 ? (
+                <div className="mt-3">
+                  <ImportErrorsExportButtons
+                    jobId={job.id}
+                    maintenanceState={maintenanceState}
+                    maintenanceOperation={maintenanceOperation}
+                  />
+                </div>
+              ) : null}
+
               {isExpanded ? (
                 <div
                   className="border-border mt-4 space-y-3 border-t pt-3"
@@ -290,24 +310,15 @@ export function ImportHistoryPanel({
                           {row.errors.length > 0 ? (
                             <ul className="text-muted-foreground mt-1 list-disc space-y-0.5 pl-4">
                               {row.errors.map((err, idx) => {
-                                const params: Record<string, string | number> = {
-                                  value: '',
-                                  sku: '',
-                                  barcode: '',
-                                  firstRow: '',
-                                  max: '',
-                                };
-                                if (err.params && typeof err.params === 'object') {
-                                  for (const [k, v] of Object.entries(err.params)) {
-                                    if (typeof v === 'string' || typeof v === 'number') {
-                                      params[k] = v;
-                                    }
+                                const params = formatImportRowErrorParams(err.params);
+                                let localized: string | null = null;
+                                if (err.message_key && t.has(err.message_key)) {
+                                  try {
+                                    localized = t(err.message_key, params);
+                                  } catch {
+                                    localized = null;
                                   }
                                 }
-                                const localized =
-                                  err.message_key && t.has(err.message_key)
-                                    ? t(err.message_key, params)
-                                    : null;
                                 return (
                                   <li key={`${row.id}-${err.code}-${idx}`} className="break-words">
                                     {localized ? <span>{localized} </span> : null}

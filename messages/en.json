@@ -972,6 +972,8 @@
       "duplicateBarcodeInFile": "Barcode \"{barcode}\" duplicates row #{firstRow} in the same file.",
       "duplicateBarcodeInRow": "Barcode \"{barcode}\" appears more than once in the same row.",
       "barcodeLegacyConflict": "Barcode \"{barcode}\" conflicts with an unclassified legacy barcode on another product.",
+      "invalidSecondaryBarcodesJson": "secondary_barcodes_json is not valid. It must be a JSON array of objects, each with exactly the text fields \"symbology\" and \"barcode\".",
+      "secondaryBarcodesProjectionMismatch": "secondary_barcodes does not match secondary_barcodes_json. Expected \"{expected}\" (every JSON entry without \";\", in the same order). Edit both columns together or clear secondary_barcodes_json.",
       "invalidCellValue": "Cell contains a spreadsheet formula or disallowed control characters.",
       "productCommitFailed": "Row could not be committed while saving the product.",
       "productNotFound": "SKU \"{sku}\" was not found. Opening Stock import never creates products; import the product first.",
@@ -1067,6 +1069,79 @@
       "summaryCancelledOpeningStock": "Import job was cancelled; opening stock already posted for earlier products was kept.",
       "postedTransactionsTitle": "Posted opening stock transactions",
       "postedTransactionItem": "{number} · {sku} ({rows} rows)"
+    },
+    "export": {
+      "title": "Export Data",
+      "description": "Download a read-only copy of your inventory data. Exports never change stock, products, or import history.",
+      "datasetLegend": "Data to export",
+      "formatLegend": "File format",
+      "datasets": {
+        "products": {
+          "title": "Products",
+          "description": "Product master data with primary and secondary barcodes and explicit symbology, in Products Import columns."
+        },
+        "current_stock": {
+          "title": "Current Stock",
+          "description": "Quantity on hand, average cost, value, and stock status per product."
+        },
+        "stock_movements": {
+          "title": "Stock Movements",
+          "description": "Every posted stock movement (in, out, adjustments, reversals), newest first."
+        },
+        "stock_in": {
+          "title": "Stock In",
+          "description": "Posted stock-in movements with supplier, batch, and cost."
+        },
+        "stock_out": {
+          "title": "Stock Out",
+          "description": "Posted stock-out movements with reason and batch."
+        },
+        "expiry": {
+          "title": "Expiry",
+          "description": "Batches with stock on hand, expiry date, days remaining, and expiry status."
+        },
+        "stock_opname": {
+          "title": "Stock Opname",
+          "description": "Counted items per stock opname with system, counted, and variance quantities."
+        },
+        "import_errors": {
+          "title": "Import Errors",
+          "description": "Invalid, failed, and skipped rows of one import job."
+        }
+      },
+      "formats": {
+        "xlsx": {
+          "title": "Excel (.xlsx) — recommended",
+          "description": "Keeps SKUs, barcodes, and text exactly as stored. Best for re-importing."
+        },
+        "csv": {
+          "title": "CSV (.csv)",
+          "description": "UTF-8 with BOM for spreadsheet compatibility."
+        }
+      },
+      "csvWarning": "CSV safety: a text cell that starts with =, +, -, @ (or their full-width forms ＝ ＋ － ＠), a tab, a carriage return or a line feed, including when spaces come first, gets an apostrophe (') prefix so spreadsheets do not run it as a formula. Apostrophe protection is not reliable in every spreadsheet application, so still open CSV files with care. Protected values (for example a SKU starting with \"-\") will not re-import exactly from CSV. Use Excel (.xlsx) for exact round-trips.",
+      "fromLabel": "From date",
+      "toLabel": "To date",
+      "rangeHint": "Dates use the business timezone. Leave empty to export all dates.",
+      "rangeInvalid": "The start date must not be after the end date.",
+      "includeArchived": "Include archived products",
+      "includeArchivedWithStock": "Include archived products that still have stock",
+      "limitNote": "Each export contains at most {max} rows. If there are more, only the first {max} rows are exported and you will be warned.",
+      "download": "Download export",
+      "preparing": "Preparing export…",
+      "maintenanceNotice": "System maintenance is active. Exports stay available and read-only; imports and stock changes are temporarily locked.",
+      "successTitle": "Export downloaded",
+      "successDescription": "{dataset} ({format}): {count, plural, =0 {no rows} one {# row} other {# rows}} saved as {filename}.",
+      "truncatedTitle": "Export truncated",
+      "truncatedDescription": "Only the first {max} rows were exported. Narrow the date range or filters to export the rest.",
+      "jsonOnlyBarcodes": "{count, plural, one {# secondary barcode contains} other {# secondary barcodes contain}} a \";\" and {count, plural, one {is} other {are}} listed only in the secondary_barcodes_json column, not in secondary_barcodes. Nothing was left out: Products Import reads secondary_barcodes_json and restores every secondary barcode. Keep both columns unchanged when re-importing.",
+      "failedTitle": "Export failed",
+      "importErrorsButton": "Download errors ({format})",
+      "importErrorsDownloaded": "Downloaded {count, plural, =0 {no rows} one {# row} other {# rows}} as {filename}.",
+      "errors": {
+        "systemUnavailable": "Export is unavailable because system recovery is required, a restore is in progress, or the system status could not be verified. Try again after the system returns to normal.",
+        "network": "The download did not complete. Check your connection and try again."
+      }
     }
   }
 }

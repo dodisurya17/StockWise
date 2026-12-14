@@ -1263,6 +1263,17 @@ export type Database = {
         Returns: Json;
       };
       rpc_expire_stale_import_jobs: { Args: { p_limit?: number }; Returns: Json };
+      rpc_export_dataset: {
+        Args: {
+          p_dataset: string;
+          p_from?: string;
+          p_include_archived?: boolean;
+          p_limit?: number;
+          p_location_id: string;
+          p_to?: string;
+        };
+        Returns: Json;
+      };
       rpc_fail_import_source_verification: {
         Args: { p_error_code: string; p_error_details?: Json; p_import_job_id: string };
         Returns: Json;

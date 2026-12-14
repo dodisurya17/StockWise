@@ -914,3 +914,116 @@ Measured on local **PostgreSQL 17.12** (`supabase_db_StockWise` Docker container
    - `ImportExportWorkspace.tsx` consults it on any Retry after a `/commit` whose outcome is unknown, on `IMPORT_LEASE_INVALID`/`IMPORT_INVALID_STATE` from `/commit` or `/start`, and when an interrupted job finishes.
    - A terminal job renders its real summary and posted transaction numbers and is never committed again. A non-terminal job resumes with the same lease.
    - Covered for Opening Stock and Products by the unit tests (`tests/unit/m4-phase4d-lost-response-recovery.test.tsx`, 11 tests), the live route test in the 4D integration suite, and E2E (final-chunk and non-final-chunk lost responses on desktop and 360px mobile, with no extra `/commit` and an unchanged ledger).
+
+## 14. Module 3 (Import & Export) - Phase 4E Data Export Record
+
+> Added at the Phase 4E checkpoint (uncommitted on top of `08024ca`). The approved extension in 14.5 adds migration `20261214000140` and pgTAP suite 18. Next free migration is `20261214000150_...`; next free pgTAP suite number is `19`.
+
+### 14.1 Owner decisions (binding for 4E)
+
+1. **Scope: 8 datasets.** Products, Current Stock, Stock Movements, Stock In, Stock Out, Expiry (only when `expiry_tracking` is enabled), Stock Opname, and Import Errors (per job).
+   - The first seven are chosen in the Import/Export workspace with dataset, format, a business-date range (ledger and opname), and "include archived" (products, current stock, expiry).
+   - Import Errors are downloaded per job from Import History.
+   - M3 pages (Reports etc.) are unchanged.
+2. **CSV formula protection: prefix all risky text.**
+   - Every untrusted CSV text cell, including SKU and barcodes, that starts with `= + - @`, TAB, CR, LF, full-width `＝ ＋ － ＠`, or leading spaces before any of these is prefixed with `'`.
+   - Strictly validated numeric and date cells emitted by the database (e.g. `-0.5000`, `2027-01-31`) are not text and stay verbatim.
+   - The apostrophe is a mitigation that is **not** reliable in every spreadsheet application. A CSV therefore cannot round-trip formula-like identifiers: the UI warns about this and recommends XLSX, which is the default.
+   - The complete warning (every protected prefix, including full-width forms, TAB, CR/LF and leading spaces; that the apostrophe is not universally reliable; that XLSX is recommended for exact round-trips) is shown on **every** CSV path: the export panel and each Import Errors download in Import History.
+   - Products Import and Opening Stock Import contracts are unchanged.
+3. **Maintenance: exports stay available while a backup or maintenance window is active**, with a localized notice.
+   - Exports fail closed with a localized error when the status is `recovery_required`, cannot be verified, or a **restore** is running (its data could be partially restored).
+   - Owner authentication and the `import_export` flag are always enforced.
+
+### 14.2 Delivered capabilities & invariants
+
+1. **Forward-only migration `20261214000130_data_export_read_functions.sql`:**
+   - `public.rpc_export_dataset(dataset, location, include_archived, from, to, limit)` is `SECURITY INVOKER` and `STABLE`, with `search_path = ''` and `EXECUTE` for `authenticated` only (no PUBLIC or anon).
+   - All reads go through the existing Owner-only RLS policies. There is no new `SECURITY DEFINER` and no service role.
+   - Because the function is `STABLE` and is reached by one RPC call, every related record is read from **one statement snapshot**: products with barcodes, categories, units, balances, batches, ledger rows and counts. This needs no long-running transaction.
+   - In-snapshot gates: an explicit Owner check (`42501`, so a non-Owner never receives an empty file), the `import_export` flag (`23514`), `expiry_tracking` for `expiry`, request validation (`22023`), and the system-operation status via the existing `rpc_get_system_operation_status` (`55P03` `EXPORT_SYSTEM_UNAVAILABLE`).
+   - Bounded to 1..10,000 rows with a `limit + 1` probe for exact `truncated`. Every dataset has a deterministic `ORDER BY` with unique tie-breakers:
+     - products: `lower(sku), sku, id`
+     - ledger: `created_at DESC, id DESC`
+     - expiry: FEFO
+     - opname: count, then product and batch
+   - Values are exact text:
+     - `NUMERIC::text` keeps the stored scale and is never a float.
+     - Dates are `YYYY-MM-DD`.
+     - Timestamps are ISO-8601 in the business timezone with an explicit offset (`private.export_format_timestamptz`).
+   - Business logic mirrors the app: stock status (`0` = out, `<= minimum` = low), expiry buckets relative to the business date, and the Reports "archived with stock" rule.
+   - Products use the Products Import columns plus `status` and `secondary_barcodes_json` (14.5).
+     - `barcode` and `barcode_symbology` hold the primary barcode.
+     - `secondary_barcodes_json` holds **every** non-primary barcode, lossless: `[{"symbology":"CODE_128","barcode":"AB;12"},…]`.
+     - `secondary_barcodes` is its legacy projection `SYMBOLOGY:barcode;…` (explicit symbology, never inferred) of the entries without `;`. The count of `;` entries is returned as `json_only_secondary_barcodes`, and the UI explains (as information, not a warning) that they are kept in the JSON column and restored by Products Import.
+2. **Server:** `GET /api/exports/[dataset]?format=csv|xlsx[&from&to&includeArchived&jobId&locale]` (Node runtime).
+   - Owner session client only. It returns structured `{ ok:false, code, messageKey }` JSON with no SQL text, and a route-level gate mirrors the database gates.
+   - Response headers: `Content-Type`, an RFC 6266/5987 `Content-Disposition: attachment` with a sanitized `[A-Za-z0-9._-]` filename, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, and `X-Export-Row-Count`/`Truncated`/`Limit`/`Byte-Length`/`Json-Only-Barcodes`.
+   - Filenames: `stockwise_<dataset>[_<job8>][_<from>_to_<to>]_<YYYYMMDD_HHMMSS business-local>.<ext>`.
+   - Import Errors reuse the existing `rpc_get_import_job_errors` keyset read (500 rows per page, at most 21 pages, `limit + 1`). Messages are localized ID/EN with `next-intl`'s `createTranslator`, and raw values are kept as exact JSON.
+   - The route verifies the database column contract and that every cell is text or `null`. It refuses to serialize on any drift.
+   - `src/lib/import-export/export-format.ts`: the CSV writer (UTF-8 BOM, RFC 4180 quoting of delimiter, quote, CR/LF and edge spaces, CRLF line endings), the formula neutralizer, and filename and header helpers.
+   - `src/lib/import-export/export-xlsx.ts`, built on `write-excel-file`:
+     - Every text column (SKU, barcodes, names, raw values) is an explicit shared-string cell. Formulas are never written.
+     - Decimals become numeric cells only when exactly representable (15 or fewer significant digits, `toFixed(scale)` identical), formatted with the DB scale. Otherwise they are written as exact text.
+     - Dates are real date cells at UTC midnight, so the day cannot shift.
+3. **UI:**
+   - `DataExportPanel` in the Import/Export workspace offers dataset and format selection, XLSX recommended by default.
+   - It shows a CSV warning, date-range and archived filters, the 10,000-row note, a maintenance notice, and a fail-closed state.
+   - It reports success **only after the full body has arrived as a Blob** and matches `X-Export-Byte-Length`. Success shows the dataset, format, row count and filename, plus a visible truncation warning when applicable.
+   - `ImportErrorsExportButtons` adds CSV/XLSX download per job in `ImportHistoryPanel`. It appears only when `import_export` is enabled and the job has invalid, failed or skipped rows.
+   - ID/EN keys are in `importExport.export.*`, with parity.
+4. **Read-only:** exports write nothing. Before/after fingerprints in pgTAP, integration, the populated upgrade test and E2E prove these are unchanged:
+   - products, barcodes, categories, transactions, items, movements, balances, batch balances, batches, counts
+   - import jobs and rows, and system operations
+
+### 14.3 Tests
+
+- pgTAP Suite 17 (`supabase/tests/17_data_export.test.sql`, **63 assertions**) covers:
+  - security shape; Owner, flag and expiry gates; validation
+  - maintenance active (allowed) vs restore and `recovery_required` (blocked)
+  - exact product row: formula-like name raw in data, leading-zero EAN, Code 128 case, secondary list, `99999999999999.9999`
+  - the `;` barcode flag; truncation at `limit == available` vs `limit < available`
+  - engine-posted ledger datasets, FEFO expiry buckets, the timestamp helper (offsets, DST, day rollover)
+  - a read-only fingerprint
+- Unit tests:
+  - `tests/unit/m4-phase4e-export-serializers.test.ts` (53 tests): formula vectors (ASCII, full-width, TAB/CR/LF, spaced), delimiter, quote and newline breakout, Unicode, leading zeros, decimals, dates, XLSX XML (`t="s"`, no `<f>`), and an exact XLSX round-trip through the real Products Import parser. It also covers the CSV apostrophe limitation, filename and header injection, empty files, exactly 10,000 rows, and 10,000 vs 10,001 truncation for both loaders.
+  - `tests/unit/m4-phase4e-export-ui.test.tsx` (20 tests): success only after the Blob arrives, a broken stream or short body leading to failure, truncation and maintenance states, and history buttons.
+- Live integration `tests/integration/phase4e-data-export.test.ts` (16 tests, real route and real DB) covers:
+  - unauthenticated, anon and non-Owner access; feature and maintenance gates; invalid requests
+  - CSV and XLSX contents and headers; deterministic, byte-identical repeated exports
+  - ledger reconciliation using exact decimals; expiry date cells
+  - constant database calls (5) at 10 rows and at 10,000 rows (no N+1); exactly 10,000 vs 10,001 rows
+  - Import Errors (localized, job unchanged); read-only fingerprints for all datasets and formats
+  - **snapshot consistency under 150 concurrent atomic writes**, where product and category are never torn
+- E2E `tests/e2e/m4-phase4e-data-export.spec.ts` runs 15 scenarios on desktop and 360px mobile. Nothing on the export path is mocked; files are downloaded by the browser and parsed from disk.
+- The populated upgrade test 4A→4B→4C→4D→4E shows identical fingerprints for 14 tables across `000130`. Exporting every dataset on the populated database changes no fingerprint.
+
+### 14.4 Known limitations
+
+- Exports are capped at **10,000 rows** per request. Larger data sets are truncated, with a visible warning; narrow the date range or filters to export the rest. There is no background or streaming export for larger volumes.
+- The snapshot guarantee covers one export request. Two separate downloads are two snapshots.
+- Import Errors pages through the existing keyset read. Validated and processed job rows are immutable, so this is consistent for a finished job, but it is not a single statement snapshot.
+- In XLSX, exactly representable decimals are numeric cells. A re-import reads `2.5` rather than `2.5000`, which is the same value. Values that are not representable (more than 15 significant digits) are exact text.
+- CSV cannot round-trip formula-like identifiers, because the protective apostrophe becomes part of the value. Use XLSX. (Secondary barcodes are not affected: the `secondary_barcodes` and `secondary_barcodes_json` cells always start with a letter or `[`.)
+- An XLSX cell holds at most 32,767 characters. A product would need several hundred secondary barcodes to reach that in `secondary_barcodes_json`.
+- Exports run at the default location, the same as the rest of V1.
+- The route checks the status, then the database re-checks it inside the export snapshot. A restore that starts after that snapshot was taken does not affect the export, because the export reads committed data from before the restore.
+
+### 14.5 Approved extension: lossless secondary barcodes (`secondary_barcodes_json`)
+
+**Finding.** A stored barcode may legitimately contain `;`: Phase 3 `CODE_128` accepts any printable ASCII, `UNKNOWN` accepts any trimmed text (1..128 characters), and the Products Import primary `barcode` column already accepts such values. The legacy `secondary_barcodes` list is `;`-delimited, so writing such a barcode there would silently split it into different identities on re-import. The Owner approved a lossless representation plus backward-compatible import support.
+
+1. **Export** (`20261214000130`, still part of uncommitted 4E): a new last products column, `secondary_barcodes_json`, holds the complete ordered list as compact JSON with a fixed key order, built with `to_json` (which escapes quotes, backslashes and control characters). Products with no secondary barcodes get `[]`. `secondary_barcodes` keeps its position and contains the ordered subset of entries without `;`. Nothing is omitted.
+2. **Import** (forward-only `20261214000140_products_import_secondary_barcodes_json.sql`): re-declares only `private.validate_products_import_job`. It is identical to Phase 4C except for step 11; the 4C migration is untouched.
+   - Column absent or blank: the exact Phase 4C legacy parsing.
+   - Non-blank: the JSON is authoritative. It must be an array of objects with exactly the string keys `symbology` (an existing symbology, exact case) and `barcode` (non-empty, taken exactly: never trimmed or case-changed). It is parsed as `json`, so duplicate keys are detected. A malformed cell gives `INVALID_SECONDARY_BARCODES_JSON` and **never** falls back to legacy parsing.
+   - `secondary_barcodes` must equal the recomputed projection exactly, in order; otherwise `SECONDARY_BARCODES_PROJECTION_MISMATCH`, with the expected value in the error.
+   - Every entry goes through the same Phase 3 checks as before: `private.compute_barcode_canonical_key`, legacy alias guard, and in-row (including the primary), existing and in-file duplicates. No new normalization exists. Primary barcode handling and the commit worker are unchanged.
+   - The browser parser adds `secondary_barcodes_json` to the known optional columns; old files produce no such key.
+3. **Tests:**
+   - pgTAP suite 18 (42 assertions): 25 staged rows covering every rule above, the persisted identities, and a database-level export→import round trip with identical identities.
+   - Suite 17 now has 65 assertions.
+   - Integration: real export → **unchanged file** → real parser, staging, validation and commit (`skip` policy, exactly one creatable row) → identical `(symbology, barcode, canonical_key, is_primary)` sets for CSV and XLSX, plus old-file compatibility and structured errors.
+   - E2E: the same round trip through the browser UI (desktop XLSX, mobile CSV), plus the JSON column and the informational notice.
+   - The populated upgrade test applies `000140` with identical fingerprints and checks that every stored secondary barcode is exported (none missing, none extra, projection exact).

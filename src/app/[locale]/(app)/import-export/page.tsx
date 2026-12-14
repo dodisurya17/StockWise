@@ -1,5 +1,6 @@
 import { Lock } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
+import { DataExportPanel } from '@/components/import-export/DataExportPanel';
 import { ImportExportWorkspace } from '@/components/import-export/ImportExportWorkspace';
 import { ImportHistoryPanel } from '@/components/import-export/ImportHistoryPanel';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -34,7 +35,7 @@ function parseErrorSummary(raw: unknown): ImportErrorSummaryItem[] {
 }
 
 /**
- * Import & Export (M4 Phase 4A/4B).
+ * Import & Export (M4 Phase 4A-4E).
  * - Independently enforces authenticated Owner (`requirePageAppContext`) and the `import_export`
  *   feature flag on the server before exposing upload or processing controls.
  * - Owner Decision A.4: when `import_export` is disabled, still renders a read-only import history
@@ -131,8 +132,19 @@ export default async function ImportExportPage({
         description={t('pages.importExport.description')}
       />
       <ImportExportWorkspace maintenanceActive={maintenanceActive} />
+      <DataExportPanel
+        maintenanceState={context.maintenance?.state ?? 'unavailable'}
+        maintenanceOperation={context.maintenance?.operationType ?? null}
+        expiryTrackingEnabled={isFeatureEnabled(context.enabledFeatures, 'expiry_tracking')}
+      />
       {historicalJobs.length > 0 ? (
-        <ImportHistoryPanel jobs={historicalJobs} timezone={context.settings.timezone} />
+        <ImportHistoryPanel
+          jobs={historicalJobs}
+          timezone={context.settings.timezone}
+          errorExportEnabled
+          maintenanceState={context.maintenance?.state ?? 'unavailable'}
+          maintenanceOperation={context.maintenance?.operationType ?? null}
+        />
       ) : null}
     </div>
   );
