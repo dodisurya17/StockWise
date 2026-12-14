@@ -665,7 +665,18 @@
     "uploadFailed": "Gagal mengunggah berkas ke penyimpanan.",
     "internal": "Terjadi kesalahan sistem. Silakan coba beberapa saat lagi.",
     "barcodeIdentityConflict": "Barcode ini bentrok dengan barcode lama (belum diklasifikasi) milik produk lain. Selesaikan secara manual dengan mengklasifikasikan atau menghapus barcode lama tersebut.",
-    "invalidAimPayload": "Muatan barcode tidak sesuai dengan AIM symbology identifier yang diawali."
+    "invalidAimPayload": "Muatan barcode tidak sesuai dengan AIM symbology identifier yang diawali.",
+    "importWorkerNotReady": "Worker pemrosesan impor untuk jenis ini belum diaktifkan pada tahap infrastruktur saat ini.",
+    "importLeaseActive": "Sesi pemrosesan lain sedang aktif untuk pekerjaan impor ini. Tunggu hingga selesai atau masa lease berakhir.",
+    "importLeaseInvalid": "Token sesi pemrosesan impor tidak valid atau sudah kedaluwarsa. Muat ulang halaman untuk melanjutkan dengan aman.",
+    "importInvalidState": "Status pekerjaan impor saat ini tidak mengizinkan operasi tersebut.",
+    "importJobExpired": "Pekerjaan impor sudah kedaluwarsa. Unggah ulang berkas baru untuk memulai kembali.",
+    "importSourceMismatch": "Berkas sumber impor sudah terverifikasi dengan sidik jari (SHA-256) yang berbeda.",
+    "importSourceNotVerified": "Berkas sumber impor harus lolos verifikasi server sebelum baris dapat disimpan ke staging.",
+    "importSourceFileMissing": "Berkas sumber impor belum ditemukan di penyimpanan sementara. Unggah berkas terlebih dahulu.",
+    "importChunkTooLarge": "Ukuran potongan baris melebihi batas maksimal 500 baris per permintaan.",
+    "importRowLimitExceeded": "Jumlah baris melebihi batas maksimal 10.000 baris per pekerjaan impor.",
+    "unsupportedImportType": "Jenis impor tersebut tidak didukung pada StockWise M4 (hanya Produk dan Stok Awal)."
   },
   "pages": {
     "dashboard": {
@@ -909,6 +920,35 @@
       "xlsx_macro_content": "File XLSX memuat makro/VBA atau kontrol ActiveX yang tidak didukung.",
       "xlsx_embedded_objects": "File XLSX memuat objek tersemat yang tidak didukung.",
       "xlsx_missing_parts": "File XLSX tidak memuat bagian wajib (workbook atau lembar kerja)."
+    },
+    "statuses": {
+      "uploaded": "Diunggah",
+      "staging": "Staging",
+      "validated": "Tervalidasi",
+      "processing": "Memproses",
+      "completed": "Selesai",
+      "completed_with_errors": "Selesai dengan Catatan",
+      "failed": "Gagal",
+      "cancelled": "Dibatalkan",
+      "expired": "Kedaluwarsa"
+    },
+    "history": {
+      "title": "Riwayat Impor",
+      "description": "Daftar riwayat pekerjaan impor terbaru beserta rincian baris error dan jejak transaksi.",
+      "readOnlyDescription": "Tampilan hanya-baca riwayat impor terdahulu. Unggah dan pemrosesan tetap dinonaktifkan selama fitur Impor & Ekspor nonaktif.",
+      "countsSummary": "Total: {total} · Berhasil: {succeeded} · Dilewati: {skipped} · Error/Gagal: {failed}",
+      "viewErrors": "Rincian Error",
+      "noRowErrors": "Tidak ada baris error atau dilewati pada pekerjaan impor ini.",
+      "rowNumber": "Baris #{row}",
+      "loadMore": "Muat Lebih Banyak"
+    },
+    "rowErrors": {
+      "ambiguousUnitReference": "Referensi satuan \"{value}\" ambigu karena cocok dengan kode satu satuan dan nama satuan lain.",
+      "unitInactive": "Satuan yang dipilih tidak aktif.",
+      "unitNotFound": "Satuan tidak ditemukan.",
+      "unitConversionNotFound": "Konversi satuan belum terdaftar untuk produk ini.",
+      "importCancelledByOwner": "Sisa baris yang belum diproses dibatalkan oleh pemilik; data yang sudah diposting sebelumnya tetap dipertahankan.",
+      "importExpiredBeforeCompletion": "Pekerjaan impor kedaluwarsa sebelum seluruh baris selesai; data yang sudah diposting sebelumnya tetap dipertahankan."
     }
   }
 }

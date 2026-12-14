@@ -1,3 +1,7 @@
+import {
+  STOCKWISE_CODE_TO_MESSAGE_KEY,
+  extractStockwiseErrorCode,
+} from '@/lib/import-export/errors';
 import { FeatureDisabledError, getFeatureDisabledMessageKey } from '@/lib/security/features';
 import { AuthenticationRequiredError, OwnerAuthorizationError } from '@/lib/security/owner';
 import { type ActionResult, actionErr } from './result';
@@ -42,6 +46,56 @@ export function mapServerError<T = never>(error: unknown): ActionResult<T> {
   const pg = asPgLikeError(error);
   const code = pg.code ?? '';
   const msg = (pg.message ?? '').toLowerCase();
+  const detailCode = extractStockwiseErrorCode(pg.details);
+
+  // Structured PostgreSQL DETAIL codes take precedence over free-text MESSAGE matching
+  if (detailCode) {
+    if (detailCode === 'IMPORT_WORKER_NOT_READY') {
+      return actionErr('IMPORT_WORKER_NOT_READY', 'errors.importWorkerNotReady');
+    }
+    if (detailCode === 'IMPORT_LEASE_ACTIVE') {
+      return actionErr('IMPORT_LEASE_ACTIVE', 'errors.importLeaseActive');
+    }
+    if (detailCode === 'IMPORT_LEASE_INVALID') {
+      return actionErr('IMPORT_LEASE_INVALID', 'errors.importLeaseInvalid');
+    }
+    if (detailCode === 'IMPORT_INVALID_STATE' || detailCode === 'IMPORT_NOT_VALIDATED') {
+      return actionErr('IMPORT_INVALID_STATE', 'errors.importInvalidState');
+    }
+    if (detailCode === 'IMPORT_EXPORT_DISABLED') {
+      return actionErr('FEATURE_DISABLED', 'errors.importExportDisabled');
+    }
+    if (detailCode === 'EXPIRY_TRACKING_DISABLED') {
+      return actionErr('FEATURE_DISABLED', 'errors.expiryTrackingDisabled');
+    }
+    if (detailCode === 'IDEMPOTENCY_CONFLICT' || detailCode === 'IMPORT_ROW_CONFLICT') {
+      return actionErr('IDEMPOTENCY_CONFLICT', 'errors.idempotencyConflict');
+    }
+    if (detailCode === 'OPENING_STOCK_ALREADY_EXISTS') {
+      return actionErr('CONFLICT_DUPLICATE', 'errors.duplicateOpeningStock');
+    }
+    if (detailCode === 'IMPORT_JOB_NOT_FOUND') {
+      return actionErr('NOT_FOUND', 'errors.notFound');
+    }
+    if (
+      detailCode === 'INSUFFICIENT_STOCK' ||
+      detailCode === 'INSUFFICIENT_BATCH_STOCK' ||
+      detailCode === 'INSUFFICIENT_FEFO_STOCK'
+    ) {
+      return actionErr('INSUFFICIENT_STOCK', 'errors.insufficientStock');
+    }
+    if (detailCode === 'EXPIRED_BATCH_BLOCKED') {
+      return actionErr('EXPIRED_BATCH_BLOCKED', 'errors.expiredBatchBlocked');
+    }
+    const mappedKey = STOCKWISE_CODE_TO_MESSAGE_KEY[detailCode];
+    if (mappedKey) {
+      return actionErr(code === '23505' ? 'CONFLICT_DUPLICATE' : 'INVARIANT_VIOLATION', mappedKey);
+    }
+  }
+
+  if (code === '0A000') {
+    return actionErr('IMPORT_WORKER_NOT_READY', 'errors.importWorkerNotReady');
+  }
 
   if (code === '55P03') {
     if (msg.includes('recovery_required')) {

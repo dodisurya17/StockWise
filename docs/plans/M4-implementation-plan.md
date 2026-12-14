@@ -792,3 +792,62 @@ Selection rule: versions at least 14 days old (a same-day `papaparse` 5.7.2 and 
 ### 10.4 Carry-forward for 4B+
 
 `import_jobs` tables are not covered by the maintenance trigger, so each import RPC must call `private.assert_not_in_maintenance()` explicitly; import RPCs must call `private.require_owner()` and `private.is_feature_enabled('import_export')`; `authenticated` is SELECT-only on `import_jobs`; upload-url / validate-file route handlers depend on `import_jobs` (4B).
+
+---
+
+## 11. Module 3 (Import & Export) - Phase 4B Database & Import Infrastructure Record
+
+> Added at the Phase 4B checkpoint. Next free migration after `20261214000100` is `20261214000110_...`; next free pgTAP suite number is `15`.
+
+### 11.1 Binding Owner Decisions & Architecture Corrections Implemented
+
+1. **Upload Architecture (Decision A.1):** Server-authorized standard authenticated upload (`<= 6 MB`, `upsert: false`) and authenticated TUS resumable upload (`> 6 MB` up to `10 MB`) with Owner JWT + narrowly scoped Storage RLS on `stockwise-temp`. **Zero signed upload URLs.**
+2. **Structured Inventory Engine `DETAIL` (Decision A.2):** Forward-only replacement of `public.rpc_create_and_post_inventory_transaction` preserving exact signature, SQLSTATE, `MESSAGE`, `SECURITY DEFINER`, `search_path = ''`, grants (`authenticated` + `service_role`), and all M2/Phase 2 invariants, while adding machine-readable `DETAIL = 'stockwise_code=...'`.
+3. **Scope Separation & Fail-Closed Dispatchers (Decision A.3):** `public.rpc_finalize_import_validation` and `public.rpc_commit_import_chunk` fail closed with SQLSTATE `0A000` (`DETAIL = 'stockwise_code=IMPORT_WORKER_NOT_READY'`) until wired by Phase 4C (Products) and Phase 4D (Opening Stock). Unvalidated rows are never marked validated.
+4. **Read-Only Historical Access (Decision A.4):** When `import_export = false`, `/import-export` renders the read-only `ImportHistoryPanel` beneath the disabled-feature banner whenever historical jobs exist (zero upload/processing/retry/cancel controls). `rpc_get_import_job_errors` (`GET /api/imports/[jobId]/errors`) uses keyset pagination (`afterRowNumber`) and remains available to the Owner during maintenance and when `import_export` is disabled.
+5. **Product Name Limit (Decision A.5):** `IMPORT_PRODUCT_NAME_MAX_LENGTH = 180` matching the existing product form validation (`src/lib/actions/master-data.ts`).
+6. **RPC Privilege Hardening (Correction B.1):** All 12 new public import RPCs revoke `PUBLIC, anon, authenticated, service_role` and grant `EXECUTE` strictly to `authenticated` (zero `service_role` grants, zero `SUPABASE_SECRET_KEY` in app runtime).
+7. **Global Lock Ordering (Correction B.2):** Every mutating import RPC follows one consistent order: `Maintenance Gate (Level 1) -> Feature Flag FOR SHARE (Level 2) -> Import Job FOR UPDATE / idem advisory lock (Level 3) -> Staging Rows (Level 4) -> Domain Locks (Level 5)`. Cleanup RPCs (`rpc_expire_stale_import_jobs`, `rpc_mark_import_storage_cleaned`) enforce Owner + Maintenance Gate while remaining operable when `import_export = false`.
+8. **Storage RLS & Backup Compatibility (Correction B.3):** `private.can_write_import_storage(name)` authorizes `INSERT` and `UPDATE` (required by TUS POST/PATCH) on `imports/*` strictly when Owner + NOT maintenance + `import_export = true` + matching reserved `import_jobs` row in `status = 'uploaded'`, `source_verified_at IS NULL`, `expires_at > now()`. After `rpc_mark_import_source_verified` sets `source_verified_at`, overwrites (`upsert: true`, `.update()`, TUS `x-upsert`) are denied by RLS. Non-`imports/*` prefixes (`backups/*`, `restores/*`) keep Owner-only access including during active maintenance.
+9. **Database Schema, Staging Limits & Immutability (Corrections B.4–B.5):**
+   - `chk_import_jobs_m4_import_type`: `CHECK (import_type IN ('products', 'opening_stock'))` rejects `categories` at DB level.
+   - `rpc_stage_import_rows`: enforces both `<= 500` rows per call AND `pg_catalog.octet_length(p_rows::text) <= 1048576` (1 MB serialized JSON per call) at the database level before inserting any rows, preserving atomic rejection on conflicting row hashes.
+   - `private.import_job_rows`: preserves `created_product_id`, adds `group_key`, `target_product_id ON DELETE RESTRICT`, `created_transaction_id ON DELETE RESTRICT`, structured error JSONB array CHECK (`private.is_valid_import_error_array`), and post-validation payload immutability trigger (`trg_import_job_rows_protect_after_validation`).
+   - `private.resolve_active_unit_strict`: resolves `lower(btrim(code))` and `lower(btrim(name))` independently and rejects conflicting matches with `AMBIGUOUS_UNIT_REFERENCE`.
+   - Partial-completion preservation: expired `processing` jobs with `succeeded_rows > 0` transition to `completed_with_errors` (never destructively `expired`); cancellation preserves all committed product/transaction references.
+10. **Deterministic RFC 4122 UUIDv5 Idempotency (Correction B.6):**
+    - `private.uuid_v5(namespace, name)` in PostgreSQL and `computeUuidV5` in `src/lib/import-export/idempotency.ts` implement authentic RFC 4122 / RFC 9562 Version 5 (SHA-1 name-based, version nibble `5`, variant `10xx`). Both implementations are independently verified against official RFC 4122 standard DNS namespace (`6ba7b810-9dad-11d1-80b4-00c04fd430c8`) known vectors (`python.org` -> `886313e1-3b8a-5372-9b90-0c9aee199e5d`, `www.example.com` -> `2ed6657d-e927-568b-95e1-2665a8aea6a2`).
+    - For StockWise Opening Stock product groups, `private.opening_stock_group_idempotency_key(import_job_id, product_id)` and `computeOpeningStockGroupIdempotencyKey` use a **custom application-specific StockWise namespace UUID** (`'9b7e2f40-6b8a-4d3e-9a1c-4f2d8e7c5a31'`, distinct from the RFC 4122 DNS namespace) with exact input `'opening_stock:' || lower(import_job_id) || ':' || lower(product_id)` (pinned cross-runtime test vector: `('10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001')` -> `'50203198-4a54-5233-a6ec-c46913a58fcf'`, proven identical across PostgreSQL and TypeScript).
+
+### 11.2 Empirical Benchmarks & Provisional Hard Capacities
+
+Measured on local **PostgreSQL 17.12** (`supabase_db_StockWise` Docker container on Windows host; verified `authenticated` `statement_timeout = 8s`, `anon = 3s`) with 1,000 products and 2,500 background `stock_movements` inside an isolated rolled-back transaction (`rpc_reconcile_inventory_balance() = true` post-benchmark):
+
+| Opening Stock Group Size (batch rows/product) | Samples (`n`) |   Min (ms) | Median (ms) | Max Observed (ms) | Notes                            |
+| --------------------------------------------: | ------------: | ---------: | ----------: | ----------------: | -------------------------------- |
+|                                            25 |            10 |      46.47 |       58.81 |             93.14 | Linear baseline                  |
+|                                            50 |            10 |      90.56 |      101.64 |            117.13 | Linear (~2.0 ms/row)             |
+|                                       **100** |        **10** | **219.94** |  **243.68** |        **296.52** | **Provisional hard limit**       |
+|                                           250 |            10 |     836.37 |      915.05 |          1,047.51 | Super-linear slope (~3.7 ms/row) |
+
+- **Statistical caveat:** With only `n = 10` samples per group size (and `n = 5` samples below), interpolated percentiles are **not** a statistically reliable P99 estimate; only Min, Median, and Max observed timings from this local benchmark are treated as measured evidence.
+- **Provisional Hard Limit:** **`100` batch rows per Opening Stock product group** (`IMPORT_OPENING_STOCK_MAX_BATCHES_PER_PRODUCT = 100`) is retained as the provisional hard maximum (max observed `296.52 ms` on local PostgreSQL 17.12 — well below the `1,500 ms` target and `8,000 ms` `authenticated` statement timeout; re-verify with larger sample sizes on target production hardware if deployment constraints tighten). A product group is never split across multiple inventory transactions.
+- **Set-based Finalization (10,000 staged rows, `n = 5` samples, 9,980 valid / 20 invalid each):** Min `988.72 ms`, Median `1,102.15 ms`, Max observed `1,246.27 ms` (samples: `988.72`, `1,026.06`, `1,246.27`, `1,102.15`, `1,178.95` ms).
+
+### 11.3 Phase 4B Delivered Artifacts
+
+- Migration: `supabase/migrations/20261214000100_import_export_infrastructure.sql`
+- pgTAP suite: `supabase/tests/14_import_export_infrastructure.test.sql` (70 assertions)
+- App libraries: `src/lib/import-export/limits.ts`, `src/lib/import-export/errors.ts`, `src/lib/import-export/idempotency.ts`, `src/lib/import-export/cleanup.ts`, structured `DETAIL` error mapping in `src/lib/actions/result.ts` & `src/lib/actions/error-mapper.ts`
+- Route Handlers (`Cache-Control: no-store`, user-scoped Owner client):
+  - `POST /api/imports/jobs` (request uses `filename`; returns `uploadStrategy: 'standard' | 'tus'`, zero signed URLs)
+  - `POST /api/imports/[jobId]/verify` (enforces maintenance gate + feature flag; on validation failure records `rpc_fail_import_source_verification` first, deletes Storage object only on RPC success, marks `rpc_mark_import_storage_cleaned` only on confirmed deletion; idempotent replay runs through authoritative `rpc_mark_import_source_verified`)
+  - `POST /api/imports/cleanup` (Owner-only idempotent stale-job expiry & Storage-deletion retry endpoint backed by `runImportStorageCleanup`; enforces Maintenance Gate while remaining operable when `import_export = false`)
+  - `GET /api/imports/[jobId]/errors` (keyset pagination on `row_number`, Owner-only, available during maintenance and when `import_export = false`)
+- UI: `src/components/import-export/ImportHistoryPanel.tsx` + updated `src/app/[locale]/(app)/import-export/page.tsx` + ID/EN localization parity
+- Tests: `tests/unit/m4-phase4b-import-infra.test.tsx`, `tests/integration/phase4b-storage-and-concurrency.test.ts`, `tests/e2e/m4-phase4b-import-infra.spec.ts`
+
+### 11.4 Carry-forward for 4C / 4D
+
+- **Phase 4C (Products Import):** Replace the fail-closed `products` branch inside `rpc_finalize_import_validation` and `rpc_commit_import_chunk` using a forward-only migration (`20261214000110_...`), reusing `private.resolve_active_unit_strict`, `IMPORT_PRODUCT_NAME_MAX_LENGTH = 180`, Phase 3 barcode canonical trigger/symbology rules, `created_product_id` traceability, and the existing lease/chunk/immutability contracts.
+- **Phase 4D (Opening Stock Import):** Replace the fail-closed `opening_stock` branch inside `rpc_finalize_import_validation` and `rpc_commit_import_chunk`, grouping rows by `target_product_id` (max `100` batch rows/product), sorting deterministically, deriving keys via `private.opening_stock_group_idempotency_key`, invoking `public.rpc_create_and_post_inventory_transaction`, and linking `created_transaction_id` on all batch rows in the group.

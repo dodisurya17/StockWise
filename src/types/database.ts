@@ -306,18 +306,31 @@ export type Database = {
           expires_at: string;
           failed_rows: number;
           file_format: string;
+          file_sha256: string | null;
+          file_size_bytes: number | null;
           id: string;
           idempotency_key: string;
           import_type: string;
           invalid_rows: number;
+          last_error_code: string | null;
+          last_error_details: NonNullable<Json>;
           original_filename: string;
           processed_rows: number;
+          processing_heartbeat_at: string | null;
+          processing_lease_expires_at: string | null;
+          processing_lease_token: string | null;
+          request_hash: string | null;
+          skipped_rows: number;
+          source_verified_at: string | null;
+          started_at: string | null;
           status: string;
+          storage_cleaned_at: string | null;
           storage_path: string;
           succeeded_rows: number;
           total_rows: number;
           updated_at: string;
           valid_rows: number;
+          validated_at: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -329,18 +342,31 @@ export type Database = {
           expires_at?: string;
           failed_rows?: number;
           file_format: string;
+          file_sha256?: string | null;
+          file_size_bytes?: number | null;
           id?: string;
           idempotency_key: string;
           import_type: string;
           invalid_rows?: number;
+          last_error_code?: string | null;
+          last_error_details?: NonNullable<Json>;
           original_filename: string;
           processed_rows?: number;
+          processing_heartbeat_at?: string | null;
+          processing_lease_expires_at?: string | null;
+          processing_lease_token?: string | null;
+          request_hash?: string | null;
+          skipped_rows?: number;
+          source_verified_at?: string | null;
+          started_at?: string | null;
           status?: string;
+          storage_cleaned_at?: string | null;
           storage_path: string;
           succeeded_rows?: number;
           total_rows?: number;
           updated_at?: string;
           valid_rows?: number;
+          validated_at?: string | null;
         };
         Update: {
           completed_at?: string | null;
@@ -351,18 +377,31 @@ export type Database = {
           expires_at?: string;
           failed_rows?: number;
           file_format?: string;
+          file_sha256?: string | null;
+          file_size_bytes?: number | null;
           id?: string;
           idempotency_key?: string;
           import_type?: string;
           invalid_rows?: number;
+          last_error_code?: string | null;
+          last_error_details?: NonNullable<Json>;
           original_filename?: string;
           processed_rows?: number;
+          processing_heartbeat_at?: string | null;
+          processing_lease_expires_at?: string | null;
+          processing_lease_token?: string | null;
+          request_hash?: string | null;
+          skipped_rows?: number;
+          source_verified_at?: string | null;
+          started_at?: string | null;
           status?: string;
+          storage_cleaned_at?: string | null;
           storage_path?: string;
           succeeded_rows?: number;
           total_rows?: number;
           updated_at?: string;
           valid_rows?: number;
+          validated_at?: string | null;
         };
         Relationships: [
           {
@@ -1186,6 +1225,19 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      rpc_cancel_or_finalize_import_job: {
+        Args: { p_import_job_id: string; p_reason?: string };
+        Returns: Json;
+      };
+      rpc_commit_import_chunk: {
+        Args: {
+          p_import_job_id: string;
+          p_lease_token: string;
+          p_max_groups?: number;
+          p_max_rows?: number;
+        };
+        Returns: Json;
+      };
       rpc_create_and_post_inventory_transaction: {
         Args: {
           p_idempotency_key: string;
@@ -1199,6 +1251,23 @@ export type Database = {
         };
         Returns: Json;
       };
+      rpc_create_import_job: {
+        Args: {
+          p_duplicate_policy?: string;
+          p_file_format: string;
+          p_file_size_bytes: number;
+          p_idempotency_key?: string;
+          p_import_type: string;
+          p_original_filename: string;
+        };
+        Returns: Json;
+      };
+      rpc_expire_stale_import_jobs: { Args: { p_limit?: number }; Returns: Json };
+      rpc_fail_import_source_verification: {
+        Args: { p_error_code: string; p_error_details?: Json; p_import_job_id: string };
+        Returns: Json;
+      };
+      rpc_finalize_import_validation: { Args: { p_import_job_id: string }; Returns: Json };
       rpc_find_product_barcodes: {
         Args: { p_canonical_keys: string[]; p_legacy_raw: string[] };
         Returns: {
@@ -1210,7 +1279,25 @@ export type Database = {
           symbology: string;
         }[];
       };
+      rpc_get_import_job_errors: {
+        Args: {
+          p_after_row_number?: number;
+          p_import_job_id: string;
+          p_limit?: number;
+          p_status_filter?: string[];
+        };
+        Returns: Json;
+      };
       rpc_get_system_operation_status: { Args: Record<PropertyKey, never>; Returns: Json };
+      rpc_heartbeat_import_lease: {
+        Args: { p_import_job_id: string; p_lease_seconds?: number; p_lease_token: string };
+        Returns: Json;
+      };
+      rpc_mark_import_source_verified: {
+        Args: { p_file_sha256: string; p_file_size_bytes: number; p_import_job_id: string };
+        Returns: Json;
+      };
+      rpc_mark_import_storage_cleaned: { Args: { p_import_job_ids: string[] }; Returns: number };
       rpc_post_stock_count: {
         Args: { p_idempotency_key: string; p_notes?: string; p_stock_count_id: string };
         Returns: Json;
@@ -1230,6 +1317,11 @@ export type Database = {
       };
       rpc_set_feature_enabled: {
         Args: { p_config?: Json; p_enabled: boolean; p_feature_key: string };
+        Returns: Json;
+      };
+      rpc_stage_import_rows: { Args: { p_import_job_id: string; p_rows: Json }; Returns: Json };
+      rpc_start_import_processing: {
+        Args: { p_import_job_id: string; p_lease_seconds?: number };
         Returns: Json;
       };
     };

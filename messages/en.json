@@ -665,7 +665,18 @@
     "uploadFailed": "Failed to upload file to storage.",
     "internal": "An unexpected server error occurred. Please try again.",
     "barcodeIdentityConflict": "This barcode conflicts with an older, unclassified barcode of another product. Resolve it manually by classifying or removing the old barcode.",
-    "invalidAimPayload": "The barcode payload does not match its AIM symbology identifier prefix."
+    "invalidAimPayload": "The barcode payload does not match its AIM symbology identifier prefix.",
+    "importWorkerNotReady": "The import processing worker for this import type is not enabled in the current infrastructure phase.",
+    "importLeaseActive": "Another active processing lease is currently held for this import job. Wait until it completes or expires.",
+    "importLeaseInvalid": "The import processing lease token is invalid or has expired. Reload to resume safely.",
+    "importInvalidState": "The current import job state does not permit this operation.",
+    "importJobExpired": "This import job has expired. Upload a fresh file to start again.",
+    "importSourceMismatch": "The import source file was already verified with a different SHA-256 digest.",
+    "importSourceNotVerified": "The import source file must pass server verification before rows can be staged.",
+    "importSourceFileMissing": "The uploaded source file was not found in temporary storage. Upload the file first.",
+    "importChunkTooLarge": "The staging chunk exceeds the 500-row per-request limit.",
+    "importRowLimitExceeded": "Row count exceeds the 10,000-row limit per import job.",
+    "unsupportedImportType": "This import type is not supported in StockWise M4 (Products and Opening Stock only)."
   },
   "pages": {
     "dashboard": {
@@ -909,6 +920,35 @@
       "xlsx_macro_content": "The XLSX file contains unsupported macros/VBA or ActiveX controls.",
       "xlsx_embedded_objects": "The XLSX file contains unsupported embedded objects.",
       "xlsx_missing_parts": "The XLSX file is missing required parts (workbook or worksheet)."
+    },
+    "statuses": {
+      "uploaded": "Uploaded",
+      "staging": "Staging",
+      "validated": "Validated",
+      "processing": "Processing",
+      "completed": "Completed",
+      "completed_with_errors": "Completed with Errors",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "expired": "Expired"
+    },
+    "history": {
+      "title": "Import History",
+      "description": "Recent import jobs with row-level error details and audit traceability.",
+      "readOnlyDescription": "Read-only historical import log. Upload and processing remain disabled while Import & Export is turned off.",
+      "countsSummary": "Total: {total} · Succeeded: {succeeded} · Skipped: {skipped} · Errors/Failed: {failed}",
+      "viewErrors": "Error Details",
+      "noRowErrors": "No error or skipped rows recorded for this import job.",
+      "rowNumber": "Row #{row}",
+      "loadMore": "Load More"
+    },
+    "rowErrors": {
+      "ambiguousUnitReference": "Unit reference \"{value}\" is ambiguous because it matches one unit's code and another unit's name.",
+      "unitInactive": "The selected unit is inactive.",
+      "unitNotFound": "Unit was not found.",
+      "unitConversionNotFound": "No unit conversion is defined for this product.",
+      "importCancelledByOwner": "Remaining unprocessed rows were cancelled by the Owner; previously committed data was preserved.",
+      "importExpiredBeforeCompletion": "The import job expired before completion; previously committed data was preserved."
     }
   }
 }

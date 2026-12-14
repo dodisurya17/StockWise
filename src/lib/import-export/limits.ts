@@ -14,7 +14,50 @@ export const IMPORT_FILE_FORMATS = ['csv', 'xlsx'] as const;
 export type ImportFileFormat = (typeof IMPORT_FILE_FORMATS)[number];
 
 export const IMPORT_MAX_FILE_BYTES = 10 * 1024 * 1024;
+/** Threshold above which authenticated browser uploads switch from standard PUT/POST to TUS resumable upload (Master Spec H6). */
+export const IMPORT_STANDARD_UPLOAD_MAX_BYTES = 6 * 1024 * 1024;
 export const IMPORT_MAX_DATA_ROWS = 10_000;
+
+/** Longest accepted product name for Products Import (matches existing product UI form validation). */
+export const IMPORT_PRODUCT_NAME_MAX_LENGTH = 180;
+
+/** Bounded chunk and lease limits for Phase 4B–4D import infrastructure (provisional until benchmarked). */
+export const IMPORT_STAGING_CHUNK_MAX_ROWS = 500;
+export const IMPORT_STAGING_CHUNK_MAX_BYTES = 1024 * 1024;
+export const IMPORT_OPENING_STOCK_MAX_BATCHES_PER_PRODUCT = 100;
+export const IMPORT_COMMIT_MAX_GROUPS_PER_CHUNK = 25;
+export const IMPORT_COMMIT_MAX_ROWS_PER_CHUNK = 100;
+export const IMPORT_LEASE_DEFAULT_SECONDS = 120;
+export const IMPORT_LEASE_MIN_SECONDS = 30;
+export const IMPORT_LEASE_MAX_SECONDS = 300;
+export const IMPORT_ERROR_HISTORY_DEFAULT_LIMIT = 100;
+export const IMPORT_ERROR_HISTORY_MAX_LIMIT = 500;
+
+export const IMPORT_DUPLICATE_POLICIES = ['reject', 'skip'] as const;
+export type ImportDuplicatePolicy = (typeof IMPORT_DUPLICATE_POLICIES)[number];
+
+export const IMPORT_JOB_STATUSES = [
+  'uploaded',
+  'staging',
+  'validated',
+  'processing',
+  'completed',
+  'completed_with_errors',
+  'failed',
+  'cancelled',
+  'expired',
+] as const;
+export type ImportJobStatus = (typeof IMPORT_JOB_STATUSES)[number];
+
+export const IMPORT_ROW_STATUSES = [
+  'pending',
+  'valid',
+  'invalid',
+  'processed',
+  'skipped',
+  'failed',
+] as const;
+export type ImportRowStatus = (typeof IMPORT_ROW_STATUSES)[number];
 
 /** Longest accepted original file name (matches `import_jobs.original_filename`). */
 export const IMPORT_MAX_FILENAME_LENGTH = 255;

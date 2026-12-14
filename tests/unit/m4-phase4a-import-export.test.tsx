@@ -50,6 +50,19 @@ function renderWithIntl(ui: React.ReactNode, locale: 'id' | 'en' = 'id') {
 
 const contextWith = (importExport: boolean) =>
   ({
+    owner: {
+      supabase: {
+        from: () => ({
+          select: () => ({
+            in: () => ({
+              order: () => ({
+                limit: async () => ({ data: [], error: null }),
+              }),
+            }),
+          }),
+        }),
+      },
+    },
     enabledFeatures: {
       barcode_scanner: false,
       expiry_tracking: false,
