@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next';
 import { hasLocale, NextIntlClientProvider } from 'next-intl';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { PwaRegistrar } from '@/components/pwa/PwaRegistrar';
 import { Toaster } from '@/components/ui/sonner';
 import { routing } from '@/lib/i18n/routing';
 import '../globals.css';
@@ -36,6 +37,19 @@ export async function generateMetadata({
       template: `%s | ${t('name')}`,
     },
     description: t('tagline'),
+    manifest: '/manifest.webmanifest',
+    appleWebApp: {
+      capable: true,
+      statusBarStyle: 'default',
+      title: t('name'),
+    },
+    icons: {
+      icon: [
+        { url: '/icons/icon-192x192.png', sizes: '192x192', type: 'image/png' },
+        { url: '/icons/icon-512x512.png', sizes: '512x512', type: 'image/png' },
+      ],
+      apple: [{ url: '/icons/icon-192x192.png', sizes: '192x192', type: 'image/png' }],
+    },
   };
 }
 
@@ -58,6 +72,7 @@ export default async function LocaleLayout({
     <html lang={locale} dir="ltr">
       <body className="bg-background text-foreground min-h-dvh font-sans antialiased">
         <NextIntlClientProvider>
+          <PwaRegistrar />
           {children}
           <Toaster />
         </NextIntlClientProvider>

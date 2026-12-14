@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { signOutAction } from '@/lib/actions/auth';
 import { Link, useRouter } from '@/lib/i18n/navigation';
+import { clearPwaCachesOnLogout } from '@/lib/pwa/client';
 
 export interface AppHeaderProps {
   onOpenMobileMenu: () => void;
@@ -37,16 +38,32 @@ export function AppHeader({
   const [signingOut, setSigningOut] = React.useState(false);
 
   async function handleSignOut() {
-    setSigningOut(true);
-    const result = await signOutAction();
-    if (!result.ok) {
-      toast.error(t(result.messageKey));
-      setSigningOut(false);
+    if (signingOut) {
       return;
     }
-    toast.success(t('auth.signedOut'));
-    router.replace('/login');
-    router.refresh();
+
+    setSigningOut(true);
+    try {
+      const result = await signOutAction();
+      if (!result.ok) {
+        toast.error(t(result.messageKey));
+        return;
+      }
+
+      const cleanup = await clearPwaCachesOnLogout();
+      if (cleanup.ok) {
+        toast.success(t('auth.signedOut'));
+      } else {
+        toast.warning(t('auth.signedOutCleanupWarning'));
+      }
+
+      router.replace('/login');
+      router.refresh();
+    } catch {
+      toast.error(t('errors.internal'));
+    } finally {
+      setSigningOut(false);
+    }
   }
 
   return (

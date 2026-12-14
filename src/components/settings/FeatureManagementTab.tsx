@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { CheckCircle2, Clock, Loader2, Lock, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Loader2, Lock, ShieldCheck } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { StatusBadge } from '@/components/shared/StatusBadge';
@@ -95,7 +95,7 @@ export function FeatureManagementTab({
 
   return (
     <div className="space-y-6">
-      {/* Platform Capabilities: Core Inventory (Always On) & PWA (Coming Soon — Phase 1) */}
+      {/* Platform Capabilities: Core Inventory & PWA (Always On) */}
       <Card>
         <CardHeader>
           <CardTitle className="text-base">{t('settings.featureManagement.coreTitle')}</CardTitle>
@@ -122,9 +122,12 @@ export function FeatureManagementTab({
             </div>
           </div>
 
-          <div className="border-border bg-secondary/30 flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="border-border flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-start gap-3">
-              <Clock className="text-muted-foreground mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+              <CheckCircle2
+                className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600"
+                aria-hidden="true"
+              />
               <div className="min-w-0">
                 <p className="text-foreground text-sm font-medium">
                   {t('settings.featureManagement.pwaTitle')}
@@ -135,7 +138,7 @@ export function FeatureManagementTab({
               </div>
             </div>
             <div className="shrink-0">
-              <StatusBadge tone="info" label={t('settings.featureManagement.pwaPhase1Badge')} />
+              <StatusBadge tone="success" label={t('settings.featureManagement.alwaysOnBadge')} />
             </div>
           </div>
         </CardContent>

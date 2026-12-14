@@ -99,7 +99,7 @@ describe('M4 Phase 0 — Feature Management, Maintenance Banner, Navigation Gati
       backup_restore: false,
     };
 
-    it('renders Core Inventory as Always On, PWA as Coming Soon Phase 1, and 4 interactive V1 switches', () => {
+    it('renders Core Inventory and PWA as Always On and 4 interactive V1 switches', () => {
       renderWithIntl(
         <FeatureManagementTab
           initialEnabledFeatures={baseFeatures}
@@ -108,9 +108,8 @@ describe('M4 Phase 0 — Feature Management, Maintenance Banner, Navigation Gati
       );
 
       expect(screen.getByText('Core Inventory')).toBeInTheDocument();
-      expect(screen.getByText('Selalu Aktif')).toBeInTheDocument();
       expect(screen.getByText('Progressive Web App (PWA)')).toBeInTheDocument();
-      expect(screen.getByText('Segera Hadir — Tahap 1')).toBeInTheDocument();
+      expect(screen.getAllByText('Selalu Aktif')).toHaveLength(2);
 
       for (const key of V1_FEATURE_KEYS) {
         expect(screen.getByTestId(`feature-flag-row-${key}`)).toBeInTheDocument();

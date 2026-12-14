@@ -98,9 +98,8 @@ test.describe
     // Open Settings -> Feature Management tab
     await page.goto('/id/settings?tab=modules');
     await expect(page.getByText('Core Inventory')).toBeVisible();
-    await expect(page.getByText('Selalu Aktif')).toBeVisible();
     await expect(page.getByText('Progressive Web App (PWA)')).toBeVisible();
-    await expect(page.getByText('Segera Hadir — Tahap 1')).toBeVisible();
+    await expect(page.getByText('Selalu Aktif')).toHaveCount(2);
 
     // Verify no horizontal overflow at current viewport (desktop & explicit 360px mobile)
     const overflowSettings = await page.evaluate(

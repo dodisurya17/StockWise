@@ -20,10 +20,14 @@ export default async function LocaleIndexPage({ params }: { params: Promise<{ lo
     return;
   }
 
+  const targetLocale = hasLocale(routing.locales, context.owner.profile.preferredLanguage)
+    ? context.owner.profile.preferredLanguage
+    : locale;
+
   if (!context.settings.onboardingCompleted) {
-    redirect({ href: APP_ROUTES.setup, locale });
+    redirect({ href: APP_ROUTES.setup, locale: targetLocale });
     return;
   }
 
-  redirect({ href: APP_ROUTES.dashboard, locale });
+  redirect({ href: APP_ROUTES.dashboard, locale: targetLocale });
 }
